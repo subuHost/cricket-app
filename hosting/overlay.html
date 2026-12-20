@@ -23,8 +23,20 @@
 </head>
 <body>
 <div class="bar" id="bar" style="display:none"></div>
+<script>
+// If the page script fails to load (old cache, blocked network), show why instead of "Loading…".
+window.__ok = false;
+function showLoadError(msg) {
+  var t = document.getElementById("title"); if (t) t.textContent = "Could not load";
+  var a = document.getElementById("app");
+  if (a) a.innerHTML = '<div class="card">' + String(msg).replace(/[<>&]/g, "") + '<br><br>Press Ctrl+F5 to reload. If it still fails, check your internet connection.</div>';
+}
+window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(e.message || "Script failed to load"); }, true);
+setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
+</script>
 <script type="module">
-import { matchIdFromUrl, watchMatch, esc } from "./live.js";
+import { matchIdFromUrl, watchMatch, esc } from "./live.js?v=3";
+window.__ok = true;
 const bar = document.getElementById("bar");
 const id = matchIdFromUrl();
 if (id) watchMatch(id, render, () => {});

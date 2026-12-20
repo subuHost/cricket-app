@@ -1,7 +1,7 @@
 // Shared code: subscribe to one match document from Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getFirestore, doc, onSnapshot, collection, query, where, limit } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { firebaseConfig } from "./config.js";
+import { firebaseConfig } from "./config.js?v=3";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 
