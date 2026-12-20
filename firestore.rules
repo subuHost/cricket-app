@@ -42,12 +42,12 @@ service cloud.firestore {
     }
 
     match /matches/{matchId} {
-      function match() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
+      function matchData() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
       function member() { return get(/databases/$(database)/documents/matches/$(matchId)/members/$(me())).data; }
       function isMember() { return exists(/databases/$(database)/documents/matches/$(matchId)/members/$(me())); }
       function approvedAs(role) { return isMember() && member().approved == true && member().role == role; }
-      function isOwner() { return match().ownerId == me(); }
-      function isActiveScorer() { return match().activeScorerUid == me(); }
+      function isOwner() { return matchData().ownerId == me(); }
+      function isActiveScorer() { return matchData().activeScorerUid == me(); }
 
       // The live scorecard is public, so the web page works without sign-in.
       allow read: if true;
@@ -81,7 +81,7 @@ service cloud.firestore {
       // phone that is currently scoring can add or undo balls.
       match /balls/{ballId} {
         allow read: if true;
-        allow create: if signedIn() && isActiveScorer() && match().status == 'live';
+        allow create: if signedIn() && isActiveScorer() && matchData().status == 'live';
         allow delete: if signedIn() && isActiveScorer();
         allow update: if false;
       }
