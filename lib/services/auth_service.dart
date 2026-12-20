@@ -57,8 +57,27 @@ class AuthService extends ChangeNotifier {
   AppUser? _profile;
   AppUser? get profile => _profile;
 
+  /// Set when the profile could not be loaded (shown on screen).
+  String? _error;
+  String? get error => _error;
+
   bool _loading = true;
   bool get loading => _loading;
+
+  /// Tries loading the profile again after an error.
+  void retry() {
+    final user = _auth.currentUser;
+    _error = null;
+    _loading = true;
+    notifyListeners();
+    _profileSub?.cancel();
+    if (user == null) {
+      _loading = false;
+      notifyListeners();
+      return;
+    }
+    _listenToProfile(user);
+  }
 
   Future<void> start() async {
     _auth.authStateChanges().listen((user) {
@@ -69,12 +88,30 @@ class AuthService extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      _profileSub = _db.doc('users/${user.uid}').snapshots().listen((doc) {
-        _profile = AppUser.fromDoc(user.uid, doc.data());
-        _loading = false;
-        notifyListeners();
-      });
+      _listenToProfile(user);
     });
+  }
+
+  void _listenToProfile(User user) {
+    _profileSub = _db
+        .doc('users/${user.uid}')
+        .snapshots()
+        .listen(
+          (doc) {
+            _profile = AppUser.fromDoc(user.uid, doc.data());
+            _error = null;
+            _loading = false;
+            notifyListeners();
+          },
+          onError: (Object e) {
+            // Without this the app would spin forever, e.g. when the security
+            // rules are not deployed yet or there is no internet.
+            debugPrint('Could not load profile: $e');
+            _error = e.toString();
+            _loading = false;
+            notifyListeners();
+          },
+        );
   }
 
   Future<void> _initGoogle() async {

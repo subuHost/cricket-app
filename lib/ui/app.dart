@@ -38,12 +38,17 @@ class AuthGate extends StatelessWidget {
       listenable: auth,
       builder: (context, _) {
         if (auth.loading) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         if (auth.firebaseUser == null) return const SignInPage();
+        if (auth.error != null) return _LoadError(error: auth.error!);
         final profile = auth.profile;
         if (profile == null) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         if (appLanguage.value != profile.language) {
           WidgetsBinding.instance.addPostFrameCallback(
@@ -144,7 +149,12 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    const pages = [MatchesPage(), TournamentsPage(), TeamsPage(), ProfilePage()];
+    const pages = [
+      MatchesPage(),
+      TournamentsPage(),
+      TeamsPage(),
+      ProfilePage(),
+    ];
     return Scaffold(
       body: IndexedStack(index: _tab, children: pages),
       bottomNavigationBar: NavigationBar(
@@ -168,6 +178,55 @@ class _HomePageState extends State<HomePage> {
             label: tr('Profile'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Shown when the profile cannot be loaded, instead of spinning forever.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) {
+    final denied = error.contains('permission-denied');
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.error_outline, size: 48),
+              const SizedBox(height: 12),
+              Text(
+                denied
+                    ? 'The database refused access. Deploy the security rules '
+                          '(firebase deploy --only firestore:rules) and try again.'
+                    : 'Could not load your profile. Check the internet connection.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                error,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: AuthService.instance.retry,
+                child: Text(tr('Retry')),
+              ),
+              TextButton(
+                onPressed: AuthService.instance.signOut,
+                child: Text(tr('Sign out')),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
