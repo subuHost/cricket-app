@@ -7,7 +7,7 @@ class AppConfig {
 
   /// "Web client ID" from Firebase console > Authentication > Sign-in method
   /// > Google > Web SDK configuration. Needed for Google sign-in on Android.
-  static const googleServerClientId = 'YOUR-WEB-CLIENT-ID.apps.googleusercontent.com';
+  static const googleServerClientId = '279740590805-3taodpq1qvgavhlu2nr7odg2vmuu9c5t.apps.googleusercontent.com';
 
   /// AdMob banner ad unit. This is Google's official TEST id; replace it with
   /// your real ad unit id before publishing.
