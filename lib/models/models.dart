@@ -190,6 +190,7 @@ class Tournament {
     this.startDate,
     this.sponsorName = '',
     this.sponsorText = '',
+    this.sponsorLogo = '',
   }) : teamIds = teamIds ?? [];
 
   final String id;
@@ -202,6 +203,7 @@ class Tournament {
   DateTime? startDate;
   String sponsorName;
   String sponsorText;
+  String sponsorLogo;
 
   Map<String, dynamic> toMap() => {
     'name': name,
@@ -213,6 +215,7 @@ class Tournament {
     'startDate': startDate == null ? null : Timestamp.fromDate(startDate!),
     'sponsorName': sponsorName,
     'sponsorText': sponsorText,
+    'sponsorLogo': sponsorLogo,
   };
 
   static Tournament fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -228,6 +231,7 @@ class Tournament {
       startDate: (m['startDate'] as Timestamp?)?.toDate(),
       sponsorName: m['sponsorName'] as String? ?? '',
       sponsorText: m['sponsorText'] as String? ?? '',
+      sponsorLogo: m['sponsorLogo'] as String? ?? '',
     );
   }
 }
@@ -291,8 +295,13 @@ class CricketMatch {
     this.youtubeUrl = '',
     this.sponsorName = '',
     this.sponsorText = '',
+    this.sponsorLogo = '',
     this.statsApplied = false,
-  }) : xiA = xiA ?? [],
+    MatchRules? rules,
+    Map<String, dynamic>? awards,
+  }) : rules = rules ?? const MatchRules(),
+       awards = awards ?? {},
+       xiA = xiA ?? [],
        xiB = xiB ?? [],
        playerNames = playerNames ?? {},
        live = live ?? {},
@@ -337,7 +346,16 @@ class CricketMatch {
   String youtubeUrl;
   String sponsorName;
   String sponsorText;
+
+  /// Small sponsor logo as base64 PNG (kept under ~60 KB).
+  String sponsorLogo;
   bool statsApplied;
+
+  /// Local rules: wide/no-ball runs, last man standing.
+  MatchRules rules;
+
+  /// Player of the match etc., set when the match finishes.
+  Map<String, dynamic> awards;
 
   bool get isSetUp => battingFirstTeamId != null && xiA.isNotEmpty && xiB.isNotEmpty;
 
@@ -354,6 +372,7 @@ class CricketMatch {
     overs: overs,
     ballsPerOver: ballsPerOver,
     playersPerSide: playersPerSide,
+    lastManStanding: rules.lastManStanding,
   );
 
   String get title => '${teamA.name} vs ${teamB.name}';
@@ -390,7 +409,10 @@ class CricketMatch {
     'youtubeUrl': youtubeUrl,
     'sponsorName': sponsorName,
     'sponsorText': sponsorText,
+    'sponsorLogo': sponsorLogo,
     'statsApplied': statsApplied,
+    'rules': rules.toMap(),
+    'awards': awards,
   };
 
   static CricketMatch fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -429,9 +451,75 @@ class CricketMatch {
       youtubeUrl: m['youtubeUrl'] as String? ?? '',
       sponsorName: m['sponsorName'] as String? ?? '',
       sponsorText: m['sponsorText'] as String? ?? '',
+      sponsorLogo: m['sponsorLogo'] as String? ?? '',
       statsApplied: m['statsApplied'] as bool? ?? false,
+      rules: MatchRules.fromMap(_map(m['rules'])),
+      awards: _map(m['awards']),
     );
   }
+}
+
+/// Local rules chosen before the toss.
+class MatchRules {
+  const MatchRules({
+    this.wideRuns = 1,
+    this.noBallRuns = 1,
+    this.wideCountsAsBall = false,
+    this.noBallCountsAsBall = false,
+    this.lastManStanding = false,
+  });
+
+  /// Runs added for a wide (0, 1 or 2).
+  final int wideRuns;
+
+  /// Runs added for a no-ball (0, 1 or 2).
+  final int noBallRuns;
+
+  /// The wide is not bowled again.
+  final bool wideCountsAsBall;
+
+  /// The no-ball is not bowled again.
+  final bool noBallCountsAsBall;
+
+  /// The last batter can carry on alone.
+  final bool lastManStanding;
+
+  bool get isStandard =>
+      wideRuns == 1 &&
+      noBallRuns == 1 &&
+      !wideCountsAsBall &&
+      !noBallCountsAsBall &&
+      !lastManStanding;
+
+  MatchRules copyWith({
+    int? wideRuns,
+    int? noBallRuns,
+    bool? wideCountsAsBall,
+    bool? noBallCountsAsBall,
+    bool? lastManStanding,
+  }) => MatchRules(
+    wideRuns: wideRuns ?? this.wideRuns,
+    noBallRuns: noBallRuns ?? this.noBallRuns,
+    wideCountsAsBall: wideCountsAsBall ?? this.wideCountsAsBall,
+    noBallCountsAsBall: noBallCountsAsBall ?? this.noBallCountsAsBall,
+    lastManStanding: lastManStanding ?? this.lastManStanding,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'wideRuns': wideRuns,
+    'noBallRuns': noBallRuns,
+    'wideCountsAsBall': wideCountsAsBall,
+    'noBallCountsAsBall': noBallCountsAsBall,
+    'lastManStanding': lastManStanding,
+  };
+
+  static MatchRules fromMap(Map<String, dynamic> m) => MatchRules(
+    wideRuns: _int(m['wideRuns'], 1),
+    noBallRuns: _int(m['noBallRuns'], 1),
+    wideCountsAsBall: m['wideCountsAsBall'] as bool? ?? false,
+    noBallCountsAsBall: m['noBallCountsAsBall'] as bool? ?? false,
+    lastManStanding: m['lastManStanding'] as bool? ?? false,
+  );
 }
 
 class MatchMember {

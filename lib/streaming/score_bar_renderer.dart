@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -15,7 +16,17 @@ class ScoreBarRenderer {
   static Future<Uint8List> render(
     Map<String, dynamic> live, {
     String sponsor = '',
+    String sponsorLogo = '',
   }) async {
+    ui.Image? logo;
+    if (sponsorLogo.isNotEmpty) {
+      try {
+        final codec = await ui.instantiateImageCodec(base64Decode(sponsorLogo));
+        logo = (await codec.getNextFrame()).image;
+      } catch (_) {
+        logo = null;
+      }
+    }
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     const h = 96.0;
@@ -42,8 +53,22 @@ class ScoreBarRenderer {
     );
     _text(canvas, hasScore ? '$batting v $bowling' : 'LIVE', 16, 10,
         maxWidth: 180, size: 26, weight: FontWeight.w800);
-    _text(canvas, sponsor.isNotEmpty ? sponsor : 'Cricket App', 16, 56,
-        maxWidth: 180, size: 18, color: const Color(0xFFD1FAE5));
+    var sponsorX = 16.0;
+    if (logo != null) {
+      // Sponsor logo, fitted into a 34 px box.
+      final scale = 34 / (logo.width > logo.height ? logo.width : logo.height);
+      final lw = logo.width * scale;
+      final lh = logo.height * scale;
+      canvas.drawImageRect(
+        logo,
+        Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+        Rect.fromLTWH(16, 52 + (34 - lh) / 2, lw, lh),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      sponsorX = 16 + lw + 8;
+    }
+    _text(canvas, sponsor.isNotEmpty ? sponsor : 'Cricket App', sponsorX, 56,
+        maxWidth: 196 - sponsorX, size: 18, color: const Color(0xFFD1FAE5));
 
     if (hasScore) {
       // Score.
@@ -101,6 +126,7 @@ class ScoreBarRenderer {
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     picture.dispose();
     image.dispose();
+    logo?.dispose();
     return bytes!.buffer.asUint8List();
   }
 

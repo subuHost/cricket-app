@@ -79,12 +79,14 @@ service cloud.firestore {
 
       // Balls. The id is the ball's running number and a ball can only be
       // created once, so two phones can never record the same ball. Only the
-      // phone that is currently scoring can add or undo balls.
+      // phone that is currently scoring can add, fix or remove balls, and
+      // only while the match is live.
       match /balls/{ballId} {
         allow read: if true;
         allow create: if signedIn() && isActiveScorer() && matchData().status == 'live';
+        allow update: if signedIn() && isActiveScorer() && matchData().status == 'live'
+          && request.resource.data.seq == resource.data.seq;
         allow delete: if signedIn() && isActiveScorer();
-        allow update: if false;
       }
     }
   }

@@ -13,14 +13,27 @@ enum WicketKind {
   hitWicket,
   runOut,
   retiredOut,
+  retiredHurt,
 }
+
+/// Fielder id used for a substitute fielder who is not in the playing XI.
+const substituteFielderId = '__sub__';
 
 extension WicketKindInfo on WicketKind {
   /// Whether the bowler gets credit for this wicket.
   bool get creditsBowler => switch (this) {
-    WicketKind.runOut || WicketKind.retiredOut => false,
+    WicketKind.runOut ||
+    WicketKind.retiredOut ||
+    WicketKind.retiredHurt => false,
     _ => true,
   };
+
+  /// Retired hurt is not a wicket: the batter may come back later.
+  bool get countsAsWicket => this != WicketKind.retiredHurt;
+
+  /// Retirements happen between balls, not on a delivery.
+  bool get isRetirement =>
+      this == WicketKind.retiredHurt || this == WicketKind.retiredOut;
 
   String get label => switch (this) {
     WicketKind.bowled => 'Bowled',
@@ -30,6 +43,7 @@ extension WicketKindInfo on WicketKind {
     WicketKind.hitWicket => 'Hit wicket',
     WicketKind.runOut => 'Run out',
     WicketKind.retiredOut => 'Retired out',
+    WicketKind.retiredHurt => 'Retired hurt',
   };
 }
 
@@ -65,6 +79,9 @@ class Ball {
     this.extraRuns = 0,
     this.wicket,
     this.scorerUid,
+    this.penalty,
+    this.countsAsBall = false,
+    this.isEvent = false,
   });
 
   /// Running number across the whole match, starting at 1.
@@ -86,10 +103,22 @@ class Ball {
   final Wicket? wicket;
   final String? scorerUid;
 
-  bool get isLegal => extra != ExtraType.wide && extra != ExtraType.noBall;
+  /// Runs given for a wide or no-ball under this match's local rules
+  /// (normally 1). Saved on each ball so later rule changes don't rewrite it.
+  final int? penalty;
 
-  int get penaltyRuns =>
-      extra == ExtraType.wide || extra == ExtraType.noBall ? 1 : 0;
+  /// Local rule: the wide or no-ball still counts as one of the over's balls.
+  final bool countsAsBall;
+
+  /// Not a delivery: a batter retiring between balls. Carries [wicket].
+  final bool isEvent;
+
+  bool get _isWideOrNoBall =>
+      extra == ExtraType.wide || extra == ExtraType.noBall;
+
+  bool get isLegal => !isEvent && (!_isWideOrNoBall || countsAsBall);
+
+  int get penaltyRuns => _isWideOrNoBall ? (penalty ?? 1) : 0;
 
   /// Everything added to the team total by this ball.
   int get totalRuns => batRuns + extraRuns + penaltyRuns;
@@ -97,8 +126,8 @@ class Ball {
   /// Runs charged to the bowler. Byes and leg byes are not the bowler's fault.
   int get bowlerRuns => switch (extra) {
     ExtraType.none => batRuns,
-    ExtraType.wide => 1 + extraRuns,
-    ExtraType.noBall => 1 + batRuns,
+    ExtraType.wide => penaltyRuns + extraRuns,
+    ExtraType.noBall => penaltyRuns + batRuns,
     ExtraType.bye || ExtraType.legBye => 0,
   };
 
@@ -110,13 +139,17 @@ class Ball {
 
   /// Short label shown in "this over", e.g. 4, W, Wd, 2Nb, 1Lb.
   String get label {
+    if (isEvent) {
+      return wicket?.kind == WicketKind.retiredHurt ? 'RH' : 'RO';
+    }
     final w = wicket != null ? 'W' : '';
     switch (extra) {
       case ExtraType.none:
         if (wicket != null) return batRuns > 0 ? '${batRuns}W' : 'W';
         return batRuns == 0 ? '•' : '$batRuns';
       case ExtraType.wide:
-        return '${extraRuns > 0 ? 1 + extraRuns : ''}Wd$w';
+        final total = penaltyRuns + extraRuns;
+        return '${total != 1 ? total : ''}Wd$w';
       case ExtraType.noBall:
         final runs = batRuns + extraRuns;
         return '${runs > 0 ? runs : ''}Nb$w';
@@ -140,6 +173,9 @@ class Ball {
     'extraRuns': extraRuns,
     if (wicket != null) 'wicket': wicket!.toMap(),
     if (scorerUid != null) 'scorerUid': scorerUid,
+    if (penalty != null) 'penalty': penalty,
+    if (countsAsBall) 'countsAsBall': true,
+    if (isEvent) 'event': 'retire',
   };
 
   static Ball fromMap(Map<String, dynamic> map) => Ball(
@@ -155,5 +191,37 @@ class Ball {
         ? null
         : Wicket.fromMap(Map<String, dynamic>.from(map['wicket'] as Map)),
     scorerUid: map['scorerUid'] as String?,
+    penalty: (map['penalty'] as num?)?.toInt(),
+    countsAsBall: map['countsAsBall'] as bool? ?? false,
+    isEvent: map['event'] != null,
+  );
+
+  /// A copy with some fields changed (used when the scorer edits a ball).
+  Ball copyWith({
+    String? strikerId,
+    String? nonStrikerId,
+    String? bowlerId,
+    int? batRuns,
+    ExtraType? extra,
+    int? extraRuns,
+    Wicket? wicket,
+    bool clearWicket = false,
+    String? scorerUid,
+    int? penalty,
+    bool? countsAsBall,
+  }) => Ball(
+    seq: seq,
+    innings: innings,
+    strikerId: strikerId ?? this.strikerId,
+    nonStrikerId: nonStrikerId ?? this.nonStrikerId,
+    bowlerId: bowlerId ?? this.bowlerId,
+    batRuns: batRuns ?? this.batRuns,
+    extra: extra ?? this.extra,
+    extraRuns: extraRuns ?? this.extraRuns,
+    wicket: clearWicket ? null : (wicket ?? this.wicket),
+    scorerUid: scorerUid ?? this.scorerUid,
+    penalty: penalty ?? this.penalty,
+    countsAsBall: countsAsBall ?? this.countsAsBall,
+    isEvent: isEvent,
   );
 }

@@ -202,7 +202,7 @@ class _NewMatchPageState extends State<NewMatchPage> {
         overs: _overs,
         playersPerSide: _players,
         ground: _ground.text.trim(),
-        tournamentId: widget.tournament?.id,
+        tournament: widget.tournament,
       );
     });
     if (!mounted) return;

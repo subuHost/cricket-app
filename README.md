@@ -19,6 +19,26 @@ A local cricket app for Maharashtra: ball-by-ball scoring, tournaments, player s
 | Player stats | Career batting and bowling, updated when each match finishes |
 | Money | AdMob banner on viewer screens, tournament sponsor banner on scorecards and the stream |
 
+### Added in version 1.1
+
+- **Fix any ball:** the history button on the scoring screen lists every
+  ball. Change runs, extras, the wicket, or the wrong batter or bowler
+  (optionally for the whole over), or delete a ball.
+- **Local rules** on the Start match screen: runs for a wide or no-ball
+  (0, 1 or 2), whether they are bowled again, and last man standing.
+- **Retire** button: retired hurt (not a wicket, can bat again) or retired
+  out. **Substitute fielder** in catches, stumpings and run outs.
+- **Scorecard picture** to share on WhatsApp (share button > Share
+  scorecard picture).
+- **Player of the match** from MVP points, and **player of the tournament**,
+  best batter and best bowler on the tournament leaderboard.
+- **Alerts** (bell button) for match start, wickets, innings break and the
+  result, for a match or a whole tournament.
+- **Tournament web page** (`tournament.html?t=<id>`) with fixtures, points
+  table and top players, shared from the tournament screen.
+- **Sponsor logo** on the score bar, scorecards, picture and website.
+- **Crashlytics** crash reports and basic **Analytics** events.
+
 ## How it works
 
 - **Flutter** Android app, **Firebase** (Authentication + Firestore) on the free Spark plan, **Firebase Hosting** for the web scorecard.

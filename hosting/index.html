@@ -43,7 +43,7 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { matchIdFromUrl, watchMatch, watchLiveMatches, esc } from "./live.js?v=3";
+import { matchIdFromUrl, watchMatch, watchLiveMatches, esc, logoSrc } from "./live.js?v=4";
 window.__ok = true;
 
 const app = document.getElementById("app");
@@ -86,8 +86,15 @@ function render(m) {
   const card = m.scorecard || {};
   let html = "";
 
-  if (m.sponsorName || m.sponsorText) {
-    html += `<div class="card sponsor"><b>${esc(m.sponsorName)}</b> ${esc(m.sponsorText)}</div>`;
+  if (m.sponsorName || m.sponsorText || m.sponsorLogo) {
+    const logo = logoSrc(m.sponsorLogo);
+    html += `<div class="card sponsor" style="display:flex;gap:12px;align-items:center">
+      ${logo ? `<img src="${logo}" alt="" style="height:44px;max-width:88px;object-fit:contain">` : ""}
+      <div><b>${esc(m.sponsorName)}</b> ${esc(m.sponsorText)}</div></div>`;
+  }
+  const potm = m.awards?.playerOfMatch;
+  if (potm) {
+    html += `<div class="card sponsor">🏆 <b>Player of the match:</b> ${esc(potm.name)} <span class="muted">(${esc(potm.points)} MVP points)</span></div>`;
   }
   if (live.battingTeam !== undefined) {
     const bat = (b, star) => b ? `<div>${esc(b.name)}${star ? " *" : ""} &nbsp; <b>${b.runs}</b> (${b.balls})</div>` : "";
@@ -101,6 +108,9 @@ function render(m) {
     </div>`;
   } else {
     html += `<div class="card">${esc(m.status === "scheduled" ? "The match has not started yet." : m.resultText)}</div>`;
+  }
+  if (m.tournamentId) {
+    html += `<div class="card"><a href="tournament.html?t=${encodeURIComponent(m.tournamentId)}">🏆 Tournament: fixtures, points table and top players</a></div>`;
   }
   if (m.youtubeUrl) {
     html += `<div class="card"><a class="yt" href="${esc(m.youtubeUrl)}" target="_blank" rel="noopener">▶ Watch live on YouTube</a></div>`;

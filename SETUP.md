@@ -57,6 +57,34 @@ Pasting a stream key works without this step. For automatic setup:
 2. **APIs & Services > OAuth consent screen:** add the scope `https://www.googleapis.com/auth/youtube`. While the app is in "Testing", add the Google accounts of your organisers as **test users** (up to 100). Before a public launch, Google must verify the app for this scope.
 3. Each organiser's YouTube channel must be enabled for live streaming once at https://www.youtube.com/features (phone verification; the first time can take up to 24 hours).
 
+## 5b. Push alerts, crash reports and analytics
+
+These came with version 1.1.
+
+1. **Crash reports:** in the Firebase console, open **Crashlytics** and click
+   **Enable**. Crashes from testers' phones show there a few minutes after
+   they happen. Nothing is sent while you run the app from your laptop
+   (debug mode).
+2. **Analytics:** in the Firebase console, open **Analytics** and click
+   **Enable Google Analytics** if it is off. Events: match created, started,
+   completed, scorecard shared, stream started.
+3. **Push alerts** need the **Blaze (pay as you go)** plan, because they run
+   as a Cloud Function. At our size it stays inside the free allowance
+   (2 million function runs a month). Set a budget alert so you are never
+   surprised:
+   - Firebase console > gear icon > **Usage and billing** > **Modify plan** >
+     **Blaze**, add a card.
+   - Google Cloud console > **Billing** > **Budgets & alerts** > create a
+     budget of ₹500 a month with email alerts.
+   - Then deploy the function from the project folder:
+     ```
+     cd functions
+     npm install
+     cd ..
+     firebase deploy --only functions
+     ```
+   Without Blaze, everything else works; only the alerts are not sent.
+
 ## 6. Run it
 
 ```

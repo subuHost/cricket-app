@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -142,14 +144,24 @@ String roleLabel(PlayingRole role) => switch (role) {
 
 /// The tournament sponsor's banner, shown on scorecards.
 class SponsorBanner extends StatelessWidget {
-  const SponsorBanner({super.key, required this.name, required this.text});
+  const SponsorBanner({
+    super.key,
+    required this.name,
+    required this.text,
+    this.logo = '',
+  });
 
   final String name;
   final String text;
 
+  /// Base64 PNG, or empty.
+  final String logo;
+
   @override
   Widget build(BuildContext context) {
-    if (name.isEmpty && text.isEmpty) return const SizedBox.shrink();
+    if (name.isEmpty && text.isEmpty && logo.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final scheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -160,7 +172,10 @@ class SponsorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.campaign, color: scheme.onTertiaryContainer),
+          if (logo.isNotEmpty)
+            Image.memory(base64Decode(logo), height: 40, width: 40)
+          else
+            Icon(Icons.campaign, color: scheme.onTertiaryContainer),
           const SizedBox(width: 12),
           Expanded(
             child: Text.rich(

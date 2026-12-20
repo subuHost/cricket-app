@@ -35,7 +35,7 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { matchIdFromUrl, watchMatch, esc } from "./live.js?v=3";
+import { matchIdFromUrl, watchMatch, esc, logoSrc } from "./live.js?v=4";
 window.__ok = true;
 const bar = document.getElementById("bar");
 const id = matchIdFromUrl();
@@ -51,7 +51,7 @@ function render(m) {
   if (l.battingTeam === undefined) { bar.style.display = "none"; return; }
   const bat = (b, star) => b ? `${esc(b.name)}${star ? "*" : ""} ${b.runs} (${b.balls})` : "";
   bar.innerHTML = `
-    <div class="teams"><b>${esc(l.battingTeam)} v ${esc(l.bowlingTeam)}</b><span>${esc(m.sponsorName || "")}</span></div>
+    <div class="teams"><b>${esc(l.battingTeam)} v ${esc(l.bowlingTeam)}</b><span>${logoSrc(m.sponsorLogo) ? `<img src="${logoSrc(m.sponsorLogo)}" alt="" style="height:22px;vertical-align:middle;margin-right:6px">` : ""}${esc(m.sponsorName || "")}</span></div>
     <div class="score"><b>${l.runs}/${l.wickets}</b><span>${esc(l.overs)} ov</span></div>
     <div class="bat"><div><b>${bat(l.striker, true)}</b></div><div>${bat(l.nonStriker, false)}</div></div>
     <div class="bowl"><div>${l.bowler ? esc(l.bowler.name + "  " + l.bowler.figures) : ""}</div><div>${esc(l.status)}</div></div>

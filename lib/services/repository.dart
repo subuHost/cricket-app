@@ -7,6 +7,7 @@ import '../scoring/ball.dart';
 import '../scoring/engine.dart';
 import '../scoring/fixtures.dart';
 import '../scoring/snapshot.dart';
+import 'analytics.dart';
 import 'auth_service.dart';
 
 /// All Firestore reads and writes live here, so screens stay simple.
@@ -181,13 +182,30 @@ class Repository {
       startDate: t.startDate ?? DateTime.now(),
       sponsorName: t.sponsorName,
       sponsorText: t.sponsorText,
+      sponsorLogo: t.sponsorLogo,
     );
     await doc.set(created.toMap());
     return created;
   }
 
-  Future<void> saveTournament(Tournament t) =>
-      _tournaments.doc(t.id).set(t.toMap(), SetOptions(merge: true));
+  /// Saves the tournament and copies its sponsor onto matches not yet
+  /// finished, so score bars and scorecards show the new sponsor.
+  Future<void> saveTournament(Tournament t) async {
+    await _tournaments.doc(t.id).set(t.toMap(), SetOptions(merge: true));
+    final all = await _matches.where('tournamentId', isEqualTo: t.id).get();
+    final batch = _db.batch();
+    for (final d in all.docs) {
+      final status = d.data()['status'];
+      if (status != 'scheduled' && status != 'live') continue;
+      if (d.data()['ownerId'] != _uid) continue;
+      batch.update(d.reference, {
+        'sponsorName': t.sponsorName,
+        'sponsorText': t.sponsorText,
+        'sponsorLogo': t.sponsorLogo,
+      });
+    }
+    await batch.commit();
+  }
 
   Stream<List<CricketMatch>> tournamentMatches(String tournamentId) => _matches
       .where('tournamentId', isEqualTo: tournamentId)
@@ -221,6 +239,7 @@ class Repository {
         playersPerSide: t.playersPerSide,
         sponsorName: t.sponsorName,
         sponsorText: t.sponsorText,
+        sponsorLogo: t.sponsorLogo,
       );
       batch.set(doc, {...m.toMap(), 'createdAt': FieldValue.serverTimestamp()});
     }
@@ -258,7 +277,7 @@ class Repository {
     required int overs,
     required int playersPerSide,
     required String ground,
-    String? tournamentId,
+    Tournament? tournament,
   }) async {
     final doc = _matches.doc();
     final m = CricketMatch(
@@ -267,13 +286,17 @@ class Repository {
       ownerId: _uid,
       teamA: TeamRef.of(teamA),
       teamB: TeamRef.of(teamB),
-      tournamentId: tournamentId,
+      tournamentId: tournament?.id,
       overs: overs,
       playersPerSide: playersPerSide,
       ground: ground,
       scheduledAt: DateTime.now(),
+      sponsorName: tournament?.sponsorName ?? '',
+      sponsorText: tournament?.sponsorText ?? '',
+      sponsorLogo: tournament?.sponsorLogo ?? '',
     );
     await doc.set({...m.toMap(), 'createdAt': FieldValue.serverTimestamp()});
+    Analytics.log('match_created', {'tournament': tournament == null ? 0 : 1});
     return m;
   }
 
@@ -306,6 +329,7 @@ class Repository {
     required String tossDecision,
     required List<Player> xiA,
     required List<Player> xiB,
+    MatchRules rules = const MatchRules(),
     String? scorerUid,
   }) async {
     final battingFirst = tossDecision == 'bat'
@@ -322,6 +346,11 @@ class Repository {
       'status': MatchStatus.live.name,
       'activeScorerUid': scorerUid ?? _uid,
       'scheduledAt': Timestamp.now(),
+      'rules': rules.toMap(),
+    });
+    Analytics.log('match_started', {
+      'overs': m.overs,
+      'local_rules': rules.isStandard ? 0 : 1,
     });
   }
 
@@ -388,6 +417,25 @@ class Repository {
     await batch.commit();
   }
 
+  /// Replaces balls already recorded (the scorer fixed a mistake).
+  Future<void> editBalls(
+    CricketMatch m,
+    List<Ball> balls,
+    MatchSnapshot snapshot,
+  ) async {
+    final batch = _db.batch();
+    for (final ball in balls) {
+      batch.set(_matches.doc(m.id).collection('balls').doc(ball.docId), {
+        ...ball.toMap(),
+        'editedAt': FieldValue.serverTimestamp(),
+        'editedBy': _uid,
+      });
+    }
+    batch.update(_matches.doc(m.id), _snapshotFields(snapshot));
+    await batch.commit();
+  }
+
+  /// Removes any ball (the last one for undo, or one from the history).
   Future<void> undoBall(
     CricketMatch m,
     Ball ball,
@@ -477,9 +525,11 @@ class Repository {
             .toList(),
         'playerMatchStats': playerStats,
         'statsApplied': true,
+        'awards': s.buildAwards(),
         'completedAt': FieldValue.serverTimestamp(),
       });
     });
+    Analytics.log('match_completed');
   }
 
   Future<void> abandonMatch(String matchId) => _matches.doc(matchId).update({

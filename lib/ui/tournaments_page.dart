@@ -1,4 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../config.dart';
+import '../services/notifications.dart';
 
 import '../l10n/strings.dart';
 import '../models/models.dart';
@@ -6,7 +10,9 @@ import '../scoring/points_table.dart';
 import '../services/auth_service.dart';
 import '../services/repository.dart';
 import 'common.dart';
+import 'match_page.dart';
 import 'matches_page.dart';
+import 'sponsor_editor.dart';
 import 'teams_page.dart';
 
 class TournamentsPage extends StatelessWidget {
@@ -93,6 +99,7 @@ class _TournamentDialogState extends State<_TournamentDialog> {
   );
   late final _sponsor = TextEditingController(text: widget.initial?.sponsorName);
   late final _sponsorText = TextEditingController(text: widget.initial?.sponsorText);
+  late String _logo = widget.initial?.sponsorLogo ?? '';
 
   @override
   void dispose() {
@@ -138,6 +145,10 @@ class _TournamentDialogState extends State<_TournamentDialog> {
               controller: _sponsorText,
               decoration: InputDecoration(labelText: tr('Sponsor message')),
             ),
+            SponsorLogoField(
+              logo: _logo,
+              onChanged: (v) => setState(() => _logo = v),
+            ),
           ],
         ),
       ),
@@ -163,6 +174,7 @@ class _TournamentDialogState extends State<_TournamentDialog> {
                 startDate: base?.startDate,
                 sponsorName: _sponsor.text.trim(),
                 sponsorText: _sponsorText.text.trim(),
+                sponsorLogo: _logo,
               ),
             );
           },
@@ -192,6 +204,18 @@ class TournamentPage extends StatelessWidget {
             appBar: AppBar(
               title: Text(t.name),
               actions: [
+                FollowButton(topic: Notifications.tournamentTopic(t.id)),
+                IconButton(
+                  tooltip: tr('Share tournament link'),
+                  icon: const Icon(Icons.share),
+                  onPressed: () => SharePlus.instance.share(
+                    ShareParams(
+                      text:
+                          '🏆 ${t.name}\n${tr('Fixtures, points table and top players')}: '
+                          '${AppConfig.tournamentUrl(t.id)}',
+                    ),
+                  ),
+                ),
                 if (isOwner)
                   IconButton(
                     icon: const Icon(Icons.edit),
@@ -251,7 +275,11 @@ class _Fixtures extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        SponsorBanner(name: tournament.sponsorName, text: tournament.sponsorText),
+        SponsorBanner(
+          name: tournament.sponsorName,
+          text: tournament.sponsorText,
+          logo: tournament.sponsorLogo,
+        ),
         if (isOwner)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -387,15 +415,29 @@ class _Leaderboard extends StatelessWidget {
         final p = Map<String, dynamic>.from(e.value as Map);
         final t = totals.putIfAbsent(
           e.key,
-          () => {'name': p['name'], 'runs': 0, 'balls': 0, 'wickets': 0, 'runsConceded': 0},
+          () => {
+            'name': p['name'],
+            'runs': 0,
+            'balls': 0,
+            'wickets': 0,
+            'runsConceded': 0,
+            'points': 0,
+            'potm': 0,
+          },
         );
+        t['points'] = (t['points'] as int) + ((p['points'] as num?)?.toInt() ?? 0);
         t['runs'] = (t['runs'] as int) + (p['runs'] as num).toInt();
         t['balls'] = (t['balls'] as int) + (p['balls'] as num).toInt();
         t['wickets'] = (t['wickets'] as int) + (p['wickets'] as num).toInt();
         t['runsConceded'] =
             (t['runsConceded'] as int) + (p['runsConceded'] as num).toInt();
       }
+      final potm = m.awards['playerOfMatch'] as Map?;
+      final winner = potm == null ? null : totals[potm['id']];
+      if (winner != null) winner['potm'] = (winner['potm'] as int) + 1;
     }
+    final byPoints = totals.values.where((t) => (t['points'] as int) > 0).toList()
+      ..sort((a, b) => (b['points'] as int).compareTo(a['points'] as int));
     final byRuns = totals.values.where((t) => (t['runs'] as int) > 0).toList()
       ..sort((a, b) => (b['runs'] as int).compareTo(a['runs'] as int));
     final byWickets = totals.values.where((t) => (t['wickets'] as int) > 0).toList()
@@ -406,6 +448,51 @@ class _Leaderboard extends StatelessWidget {
     if (totals.isEmpty) return EmptyState(tr('Leaderboard'));
     return ListView(
       children: [
+        if (byPoints.isNotEmpty)
+          Card(
+            margin: const EdgeInsets.all(16),
+            color: const Color(0xFFFEF3C7),
+            child: ListTile(
+              leading: const Icon(Icons.emoji_events, color: Color(0xFFB45309)),
+              title: Text('${byPoints.first['name']}'),
+              subtitle: Text(
+                '${tr('Player of the tournament')} · ${byPoints.first['points']} MVP pts',
+              ),
+            ),
+          ),
+        if (byRuns.isNotEmpty || byWickets.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                if (byRuns.isNotEmpty)
+                  Chip(
+                    avatar: const Icon(Icons.sports_cricket, size: 18),
+                    label: Text('${tr('Best batter')}: ${byRuns.first['name']}'),
+                  ),
+                if (byWickets.isNotEmpty)
+                  Chip(
+                    avatar: const Icon(Icons.sports_baseball, size: 18),
+                    label: Text('${tr('Best bowler')}: ${byWickets.first['name']}'),
+                  ),
+              ],
+            ),
+          ),
+        SectionTitle(tr('MVP points')),
+        for (final (i, t) in byPoints.take(10).indexed)
+          ListTile(
+            dense: true,
+            leading: Text('${i + 1}'),
+            title: Text('${t['name']}'),
+            subtitle: (t['potm'] as int) > 0
+                ? Text('${tr('Player of the match')} × ${t['potm']}')
+                : null,
+            trailing: Text(
+              '${t['points']} pts',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
         SectionTitle(tr('Most runs')),
         for (final (i, t) in byRuns.take(10).indexed)
           ListTile(

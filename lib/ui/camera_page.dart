@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../l10n/strings.dart';
+import '../services/analytics.dart';
 import '../models/models.dart';
 import '../services/repository.dart';
 import '../services/youtube_service.dart';
@@ -141,6 +142,7 @@ class _CameraPageState extends State<CameraPage> {
       final png = await ScoreBarRenderer.render(
         m?.live ?? const {},
         sponsor: m?.sponsorName ?? '',
+        sponsorLogo: m?.sponsorLogo ?? '',
       );
       scoreBar.setImage(ImageScreenObjectFormat.png, png.buffer);
       mixer.screen?.addChild(scoreBar);
@@ -169,13 +171,17 @@ class _CameraPageState extends State<CameraPage> {
   }
 
   void _updateScoreBar(CricketMatch m) {
-    final key = '${m.live}${m.sponsorName}';
+    final key = '${m.live}${m.sponsorName}${m.sponsorLogo.length}';
     if (key == _lastLiveKey) return;
     _lastLiveKey = key;
     _pendingScoreBar = _pendingScoreBar.then((_) async {
       final bar = _scoreBar;
       if (bar == null) return;
-      final png = await ScoreBarRenderer.render(m.live, sponsor: m.sponsorName);
+      final png = await ScoreBarRenderer.render(
+        m.live,
+        sponsor: m.sponsorName,
+        sponsorLogo: m.sponsorLogo,
+      );
       bar.setImage(ImageScreenObjectFormat.png, png.buffer);
     }).catchError((Object e) => debugPrint('Score bar update failed: $e'));
   }
@@ -191,6 +197,7 @@ class _CameraPageState extends State<CameraPage> {
       if (state == StreamSessionReadyState.closed) {
         await session.setVideoSize(width: 1280, height: 720);
         await session.connect();
+        Analytics.log('stream_started');
       } else {
         await session.close();
       }

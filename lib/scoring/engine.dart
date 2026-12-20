@@ -16,6 +16,9 @@ class BatterLine {
   int fours = 0;
   int sixes = 0;
   bool isOut = false;
+
+  /// Retired hurt and not (yet) back at the crease.
+  bool retired = false;
   String dismissal = 'not out';
 
   double get strikeRate => balls == 0 ? 0 : runs * 100 / balls;
@@ -71,6 +74,14 @@ class InningsState {
   final Map<String, BowlerLine> bowlers = {};
   final List<FallOfWicket> fallOfWickets = [];
 
+  /// Catches, stumpings and run outs by fielder id (for awards).
+  final Map<String, int> catches = {};
+  final Map<String, int> stumpings = {};
+  final Map<String, int> runOuts = {};
+
+  /// Last man standing: one batter left, batting without a partner.
+  bool solo = false;
+
   /// Labels of the balls in the current (or just finished) over.
   final List<String> thisOver = [];
 
@@ -111,6 +122,7 @@ class MatchConfig {
     required this.overs,
     this.ballsPerOver = 6,
     this.playersPerSide = 11,
+    this.lastManStanding = false,
   });
 
   final String teamAId;
@@ -120,13 +132,17 @@ class MatchConfig {
   final int ballsPerOver;
   final int playersPerSide;
 
+  /// Local rule: the last batter can bat alone, so all players must be out.
+  final bool lastManStanding;
+
   String get battingSecondTeamId =>
       battingFirstTeamId == teamAId ? teamBId : teamAId;
 
   int get maxLegalBalls => overs * ballsPerOver;
 
-  /// An innings ends when this many wickets fall (last batter has no partner).
-  int get maxWickets => playersPerSide - 1;
+  /// An innings ends when this many wickets fall (last batter has no
+  /// partner, unless last man standing is on).
+  int get maxWickets => lastManStanding ? playersPerSide : playersPerSide - 1;
 }
 
 class MatchResult {
@@ -237,6 +253,11 @@ class ScoringEngine {
   static void _apply(MatchState state, InningsState inn, Ball ball) {
     final config = state.config;
 
+    if (ball.isEvent) {
+      _applyRetirement(state, inn, ball);
+      return;
+    }
+
     // A new over starts with a cleared "this over" list.
     if (inn.needsNewBowler) {
       inn.thisOver.clear();
@@ -244,8 +265,10 @@ class ScoringEngine {
       inn.needsNewBowler = false;
     }
 
-    final striker = inn.batter(ball.strikerId);
-    inn.batter(ball.nonStrikerId);
+    final striker = inn.batter(ball.strikerId)..retired = false;
+    if (ball.nonStrikerId.isNotEmpty) {
+      inn.batter(ball.nonStrikerId).retired = false;
+    }
     final bowler = inn.bowler(ball.bowlerId);
     inn.currentBowler = ball.bowlerId;
 
@@ -253,10 +276,10 @@ class ScoringEngine {
     inn.runs += ball.totalRuns;
     switch (ball.extra) {
       case ExtraType.wide:
-        inn.wides += 1 + ball.extraRuns;
+        inn.wides += ball.penaltyRuns + ball.extraRuns;
         bowler.wides++;
       case ExtraType.noBall:
-        inn.noBalls += 1;
+        inn.noBalls += ball.penaltyRuns;
         inn.byes += ball.extraRuns;
         bowler.noBalls++;
       case ExtraType.bye:
@@ -297,13 +320,19 @@ class ScoringEngine {
     // Wicket.
     String? outId;
     final wicket = ball.wicket;
-    if (wicket != null) {
+    if (wicket != null && !wicket.kind.countsAsWicket) {
+      outId = wicket.playerOutId;
+      inn.batter(outId)
+        ..retired = true
+        ..dismissal = 'retired hurt';
+    } else if (wicket != null) {
       outId = wicket.playerOutId;
       inn.wickets++;
       final out = inn.batter(outId);
       out.isOut = true;
       out.dismissal = _dismissalText(wicket, ball.bowlerId);
       if (wicket.kind.creditsBowler) bowler.wickets++;
+      _creditFielder(inn, wicket);
       inn.fallOfWickets.add(
         FallOfWicket(
           inn.runs,
@@ -328,15 +357,85 @@ class ScoringEngine {
       inn.previousOverBowler = ball.bowlerId;
     }
 
-    inn.striker = onStrike == outId ? null : onStrike;
-    inn.nonStriker = offStrike == outId ? null : offStrike;
+    inn.striker = onStrike == outId || onStrike.isEmpty ? null : onStrike;
+    inn.nonStriker = offStrike == outId || offStrike.isEmpty ? null : offStrike;
 
-    // Innings end.
+    _afterBall(state, inn);
+  }
+
+  /// Innings end and last-man-standing checks after any ball or event.
+  static void _afterBall(MatchState state, InningsState inn) {
+    final config = state.config;
     final allOut = inn.wickets >= config.maxWickets;
     final oversDone = inn.legalBalls >= config.maxLegalBalls;
     final chased = inn.index == 1 && inn.runs >= state.innings[0].runs + 1;
-    if (allOut || oversDone || chased) inn.isComplete = true;
+    if (allOut || oversDone || chased) {
+      inn.isComplete = true;
+      return;
+    }
+    inn.solo =
+        config.lastManStanding && inn.wickets >= config.playersPerSide - 1;
+    if (inn.solo) {
+      // The last batter always faces; there is no partner to swap with.
+      final alone = inn.striker ?? inn.nonStriker;
+      inn.striker = alone;
+      inn.nonStriker = null;
+    }
   }
+
+  static void _creditFielder(InningsState inn, Wicket wicket) {
+    final f = wicket.fielderId;
+    if (f == null || f == substituteFielderId) return;
+    final map = switch (wicket.kind) {
+      WicketKind.caught => inn.catches,
+      WicketKind.stumped => inn.stumpings,
+      WicketKind.runOut => inn.runOuts,
+      _ => null,
+    };
+    if (map != null) map[f] = (map[f] ?? 0) + 1;
+  }
+
+  /// A batter retiring between balls (retired hurt or retired out).
+  static void _applyRetirement(
+    MatchState state,
+    InningsState inn,
+    Ball ball,
+  ) {
+    final wicket = ball.wicket;
+    if (wicket == null) return;
+    final outId = wicket.playerOutId;
+    if (ball.strikerId.isNotEmpty) inn.batter(ball.strikerId);
+    if (ball.nonStrikerId.isNotEmpty) inn.batter(ball.nonStrikerId);
+    final out = inn.batter(outId);
+    if (wicket.kind.countsAsWicket) {
+      inn.wickets++;
+      out.isOut = true;
+      out.dismissal = 'retired out';
+      inn.fallOfWickets.add(
+        FallOfWicket(
+          inn.runs,
+          inn.wickets,
+          outId,
+          oversText(inn.legalBalls, state.config.ballsPerOver),
+        ),
+      );
+    } else {
+      out.retired = true;
+      out.dismissal = 'retired hurt';
+    }
+    inn.partnershipRuns = 0;
+    inn.partnershipBalls = 0;
+    inn.striker = ball.strikerId == outId || ball.strikerId.isEmpty
+        ? null
+        : ball.strikerId;
+    inn.nonStriker = ball.nonStrikerId == outId || ball.nonStrikerId.isEmpty
+        ? null
+        : ball.nonStrikerId;
+    _afterBall(state, inn);
+  }
+
+  static String _fielder(String? id) =>
+      id == substituteFielderId ? 'sub' : '{${id ?? ''}}';
 
   static String _dismissalText(Wicket wicket, String bowlerId) {
     // Names are filled in by the scorecard builder; here we keep ids.
@@ -344,12 +443,13 @@ class ScoringEngine {
       WicketKind.bowled => 'b {$bowlerId}',
       WicketKind.caught => wicket.fielderId == bowlerId
           ? 'c & b {$bowlerId}'
-          : 'c {${wicket.fielderId ?? ''}} b {$bowlerId}',
+          : 'c ${_fielder(wicket.fielderId)} b {$bowlerId}',
       WicketKind.lbw => 'lbw b {$bowlerId}',
-      WicketKind.stumped => 'st {${wicket.fielderId ?? ''}} b {$bowlerId}',
+      WicketKind.stumped => 'st ${_fielder(wicket.fielderId)} b {$bowlerId}',
       WicketKind.hitWicket => 'hit wicket b {$bowlerId}',
-      WicketKind.runOut => 'run out {${wicket.fielderId ?? ''}}',
+      WicketKind.runOut => 'run out ${_fielder(wicket.fielderId)}',
       WicketKind.retiredOut => 'retired out',
+      WicketKind.retiredHurt => 'retired hurt',
     };
   }
 

@@ -1,7 +1,7 @@
 // Shared code: subscribe to one match document from Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getFirestore, doc, onSnapshot, collection, query, where, limit } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { firebaseConfig } from "./config.js?v=3";
+import { firebaseConfig } from "./config.js?v=4";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 
@@ -26,4 +26,72 @@ export function watchLiveMatches(onData, onError) {
   const q = query(collection(db, "matches"), where("status", "==", "live"), limit(30));
   return onSnapshot(q, (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
     (err) => onError(err.message));
+}
+
+/** A sponsor logo (base64 PNG) as an <img> src, or "" if it is not valid. */
+export function logoSrc(b64) {
+  return typeof b64 === "string" && b64.length > 0 && /^[A-Za-z0-9+/=]+$/.test(b64)
+    ? `data:image/png;base64,${b64}` : "";
+}
+
+export function watchTournament(id, onData, onError) {
+  return onSnapshot(doc(db, "tournaments", id), (snap) => {
+    if (!snap.exists()) onError("Tournament not found");
+    else onData({ id: snap.id, ...snap.data() });
+  }, (err) => onError(err.message));
+}
+
+export function watchTournamentMatches(id, onData, onError) {
+  const q = query(collection(db, "matches"), where("tournamentId", "==", id));
+  return onSnapshot(q, (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (err) => onError(err.message));
+}
+
+/** Points table with net run rate; same rules as the app (2 for a win, 1 for a tie or no result). */
+export function pointsTable(teamIds, matches) {
+  const rows = new Map();
+  const row = (id) => {
+    if (!rows.has(id)) rows.set(id, { teamId: id, p: 0, w: 0, l: 0, t: 0, nr: 0, pts: 0, rf: 0, bf: 0, ra: 0, bb: 0 });
+    return rows.get(id);
+  };
+  (teamIds || []).forEach(row);
+  for (const m of matches) {
+    const done = m.status === "completed" && (m.inningsSummaries || []).length;
+    if (!done && m.status !== "abandoned") continue;
+    const a = row(m.teamA?.id), b = row(m.teamB?.id);
+    a.p++; b.p++;
+    if (m.status === "abandoned") { a.nr++; b.nr++; a.pts++; b.pts++; continue; }
+    if (m.isTie) { a.t++; b.t++; a.pts++; b.pts++; }
+    else if (m.winnerTeamId) {
+      const win = row(m.winnerTeamId), lose = win === a ? b : a;
+      win.w++; win.pts += 2; lose.l++;
+    }
+    const maxBalls = (m.overs || 0) * (m.ballsPerOver || 6);
+    for (const inn of m.inningsSummaries) {
+      const bat = row(inn.teamId), bowl = bat === a ? b : a;
+      const balls = inn.allOut ? maxBalls : inn.legalBalls;
+      bat.rf += inn.runs; bat.bf += balls; bowl.ra += inn.runs; bowl.bb += balls;
+    }
+  }
+  const list = [...rows.values()].map((r) => ({
+    ...r, nrr: r.bf && r.bb ? r.rf * 6 / r.bf - r.ra * 6 / r.bb : 0,
+  }));
+  return list.sort((x, y) => y.pts - x.pts || y.nrr - x.nrr);
+}
+
+/** Totals per player across finished matches: runs, wickets, MVP points, awards. */
+export function playerTotals(matches) {
+  const totals = new Map();
+  for (const m of matches) {
+    if (m.status !== "completed") continue;
+    for (const [id, s] of Object.entries(m.playerMatchStats || {})) {
+      const t = totals.get(id) || { id, name: s.name, runs: 0, balls: 0, wickets: 0, conceded: 0, points: 0, potm: 0 };
+      t.runs += s.runs || 0; t.balls += s.balls || 0; t.wickets += s.wickets || 0;
+      t.conceded += s.runsConceded || 0; t.points += s.points || 0;
+      totals.set(id, t);
+    }
+    const potm = m.awards?.playerOfMatch;
+    if (potm && totals.has(potm.id)) totals.get(potm.id).potm++;
+  }
+  return [...totals.values()];
 }

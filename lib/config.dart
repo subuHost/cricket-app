@@ -20,6 +20,10 @@ class AppConfig {
   /// Link to a match's public scorecard page.
   static String scorecardUrl(String matchId) => '$scorecardBaseUrl/?m=$matchId';
 
+  /// Public tournament page: fixtures, points table and leaderboards.
+  static String tournamentUrl(String tournamentId) =>
+      '$scorecardBaseUrl/tournament.html?t=$tournamentId';
+
   /// Link to the score overlay page for OBS / desktop streaming software.
   static String overlayUrl(String matchId) =>
       '$scorecardBaseUrl/overlay.html?m=$matchId';

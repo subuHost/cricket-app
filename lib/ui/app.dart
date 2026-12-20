@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../services/auth_service.dart';
+import 'match_page.dart';
 import 'matches_page.dart';
 import 'profile_page.dart';
 import 'teams_page.dart';
@@ -146,6 +150,29 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
+  StreamSubscription<RemoteMessage>? _openedSub;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tapping a match alert opens that match.
+    FirebaseMessaging.instance.getInitialMessage().then(_openAlert).ignore();
+    _openedSub = FirebaseMessaging.onMessageOpenedApp.listen(_openAlert);
+  }
+
+  @override
+  void dispose() {
+    _openedSub?.cancel();
+    super.dispose();
+  }
+
+  void _openAlert(RemoteMessage? message) {
+    final id = message?.data['matchId'] as String?;
+    if (id == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => MatchPage(matchId: id)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -1,3 +1,4 @@
+import 'awards.dart';
 import 'engine.dart';
 import 'points_table.dart';
 
@@ -104,7 +105,11 @@ class MatchSnapshot {
             for (final b in inn.batters.values)
               {
                 'name': _name(b.playerId),
-                'dismissal': b.isOut ? _resolve(b.dismissal) : 'not out',
+                'dismissal': b.isOut
+                    ? _resolve(b.dismissal)
+                    : b.retired
+                    ? 'retired hurt'
+                    : 'not out',
                 'runs': b.runs,
                 'balls': b.balls,
                 'fours': b.fours,
@@ -161,6 +166,10 @@ class MatchSnapshot {
         'ballsBowled': 0,
         'runsConceded': 0,
         'wickets': 0,
+        'maidens': 0,
+        'catches': 0,
+        'stumpings': 0,
+        'runOuts': 0,
       },
     );
     for (final inn in state.innings) {
@@ -177,9 +186,41 @@ class MatchSnapshot {
         row(b.playerId, inn.bowlingTeamId)
           ..['ballsBowled'] = b.legalBalls
           ..['runsConceded'] = b.runs
-          ..['wickets'] = b.wickets;
+          ..['wickets'] = b.wickets
+          ..['maidens'] = b.maidens;
+      }
+      for (final (map, key) in [
+        (inn.catches, 'catches'),
+        (inn.stumpings, 'stumpings'),
+        (inn.runOuts, 'runOuts'),
+      ]) {
+        for (final e in map.entries) {
+          final r = row(e.key, inn.bowlingTeamId);
+          r[key] = (r[key] as int) + e.value;
+        }
       }
     }
+    for (final r in out.values) {
+      r['points'] = mvpPoints(r);
+    }
     return out;
+  }
+
+  /// Player of the match, picked by MVP points (null before any ball).
+  Map<String, dynamic>? buildAwards() {
+    final stats = buildPlayerStats();
+    final best = playerOfTheMatch(
+      stats,
+      winnerTeamId: state.result?.winnerTeamId,
+    );
+    if (best == null) return null;
+    return {
+      'playerOfMatch': {
+        'id': best.key,
+        'name': best.value['name'],
+        'points': best.value['points'],
+        'teamId': best.value['teamId'],
+      },
+    };
   }
 }

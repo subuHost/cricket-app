@@ -27,6 +27,7 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
   final Map<String, Set<String>> _selected = {};
   bool _loading = true;
   bool _busy = false;
+  late MatchRules _rules = widget.match.rules;
 
   CricketMatch get m => widget.match;
 
@@ -85,6 +86,7 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
         tossDecision: _decision,
         xiA: xiA,
         xiB: xiB,
+        rules: _rules,
       ),
     );
     if (!mounted) return;
@@ -163,6 +165,10 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                _RulesCard(
+                  rules: _rules,
+                  onChanged: (r) => setState(() => _rules = r),
+                ),
                 _squad(m.teamA),
                 _squad(m.teamB),
               ],
@@ -174,6 +180,66 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
               icon: const Icon(Icons.play_arrow),
               label: Text(tr('Start match')),
             ),
+    );
+  }
+}
+
+/// Local rules, common in tennis-ball cricket. Standard rules by default.
+class _RulesCard extends StatelessWidget {
+  const _RulesCard({required this.rules, required this.onChanged});
+
+  final MatchRules rules;
+  final ValueChanged<MatchRules> onChanged;
+
+  Widget _runs(String label, int value, ValueChanged<int> set) => ListTile(
+    dense: true,
+    title: Text(label),
+    trailing: SegmentedButton<int>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: 0, label: Text('0')),
+        ButtonSegment(value: 1, label: Text('1')),
+        ButtonSegment(value: 2, label: Text('2')),
+      ],
+      selected: {value},
+      onSelectionChanged: (s) => set(s.first),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: ExpansionTile(
+        leading: const Icon(Icons.rule),
+        title: Text(tr('Match rules')),
+        subtitle: Text(rules.isStandard ? tr('Standard rules') : tr('Local rules on')),
+        children: [
+          _runs(tr('Runs for a wide'), rules.wideRuns,
+              (v) => onChanged(rules.copyWith(wideRuns: v))),
+          SwitchListTile(
+            dense: true,
+            title: Text(tr('Wide counts as a ball (no re-bowl)')),
+            value: rules.wideCountsAsBall,
+            onChanged: (v) => onChanged(rules.copyWith(wideCountsAsBall: v)),
+          ),
+          _runs(tr('Runs for a no-ball'), rules.noBallRuns,
+              (v) => onChanged(rules.copyWith(noBallRuns: v))),
+          SwitchListTile(
+            dense: true,
+            title: Text(tr('No-ball counts as a ball (no re-bowl)')),
+            value: rules.noBallCountsAsBall,
+            onChanged: (v) => onChanged(rules.copyWith(noBallCountsAsBall: v)),
+          ),
+          SwitchListTile(
+            dense: true,
+            title: Text(tr('Last man standing')),
+            subtitle: Text(tr('The last batter can bat alone')),
+            value: rules.lastManStanding,
+            onChanged: (v) => onChanged(rules.copyWith(lastManStanding: v)),
+          ),
+        ],
+      ),
     );
   }
 }

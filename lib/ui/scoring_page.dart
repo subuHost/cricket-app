@@ -8,6 +8,7 @@ import '../scoring/ball.dart';
 import '../scoring/engine.dart';
 import '../services/auth_service.dart';
 import '../services/repository.dart';
+import 'ball_history_page.dart';
 import 'common.dart';
 
 /// The ball-by-ball scoring screen.
@@ -84,6 +85,21 @@ class _ScoringPageState extends State<ScoringPage> {
       appBar: AppBar(
         title: Text(m.title),
         actions: [
+          IconButton(
+            tooltip: tr('Edit balls'),
+            icon: const Icon(Icons.history),
+            onPressed: _balls.isEmpty || m.activeScorerUid != _uid
+                ? null
+                : () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => BallHistoryPage(match: m, balls: _balls),
+                      ),
+                    );
+                    if (mounted) setState(_clearPending);
+                  },
+          ),
           IconButton(
             tooltip: tr('Undo'),
             icon: const Icon(Icons.undo),
@@ -207,8 +223,9 @@ class _ScoringPageState extends State<ScoringPage> {
     final nonStriker = _nonStriker(inn);
     final bowler = _bowler(inn);
 
-    // Ask for whoever is missing before the next ball.
-    if (striker == null || nonStriker == null) {
+    // Ask for whoever is missing before the next ball. With last man
+    // standing, the last batter bats alone.
+    if (striker == null || (nonStriker == null && !inn.solo)) {
       final dismissed = inn.batters.values
           .where((b) => b.isOut)
           .map((b) => b.playerId)
@@ -223,6 +240,8 @@ class _ScoringPageState extends State<ScoringPage> {
             : tr('Select new batter'),
         players: available,
         names: m.playerNames,
+        subtitle: (id) =>
+            inn.batters[id]?.retired == true ? tr('Retired hurt') : null,
         onPick: (id) => setState(() {
           // The pad (and its swap button) is hidden while someone is missing,
           // so no swap is in effect here.
@@ -257,7 +276,10 @@ class _ScoringPageState extends State<ScoringPage> {
       onRuns: (r) => _record(m, state, batRuns: r),
       onExtra: (type) => _extraDialog(m, state, type),
       onWicket: () => _wicketDialog(m, state),
-      onSwap: () => setState(() => _swapStrike = !_swapStrike),
+      onSwap: inn.solo
+          ? null
+          : () => setState(() => _swapStrike = !_swapStrike),
+      onRetire: () => _retireDialog(m, state),
       onChangeBowler: inn.thisOver.isEmpty || inn.needsNewBowler
           ? null
           : () => setState(() {
@@ -292,8 +314,9 @@ class _ScoringPageState extends State<ScoringPage> {
   }) {
     final inn = state.current!;
     final striker = _striker(inn)!;
-    final nonStriker = _nonStriker(inn)!;
+    final nonStriker = _nonStriker(inn) ?? '';
     final bowler = _overrideBowler ?? _bowler(inn)!;
+    final rules = m.rules;
     final ball = Ball(
       seq: state.lastSeq + 1,
       innings: inn.index,
@@ -305,12 +328,26 @@ class _ScoringPageState extends State<ScoringPage> {
       extraRuns: extraRuns,
       wicket: wicket,
       scorerUid: _uid,
+      penalty: switch (extra) {
+        ExtraType.wide => rules.wideRuns,
+        ExtraType.noBall => rules.noBallRuns,
+        _ => null,
+      },
+      countsAsBall: switch (extra) {
+        ExtraType.wide => rules.wideCountsAsBall,
+        ExtraType.noBall => rules.noBallCountsAsBall,
+        _ => false,
+      },
     );
+    _send(m, ball);
+  }
+
+  void _send(CricketMatch m, Ball ball) {
     final next = Repository.stateFor(m, [..._balls, ball]);
     setState(() {
       _awaitingSeq = ball.seq;
       _clearPending();
-      _overrideBowler = null;
+      if (!ball.isEvent) _overrideBowler = null;
     });
     _repo.recordBall(m, ball, Repository.snapshotFor(m, next)).catchError((
       Object e,
@@ -387,6 +424,85 @@ class _ScoringPageState extends State<ScoringPage> {
     }
   }
 
+  /// Retired hurt (can come back later) or retired out, between balls.
+  Future<void> _retireDialog(CricketMatch m, MatchState state) async {
+    final inn = state.current!;
+    final striker = _striker(inn)!;
+    final nonStriker = _nonStriker(inn);
+    var who = striker;
+    var kind = WicketKind.retiredHurt;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(tr('Retire batter')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioGroup<String>(
+                groupValue: who,
+                onChanged: (v) => setLocal(() => who = v!),
+                child: Column(
+                  children: [
+                    for (final id in [striker, ?nonStriker])
+                      RadioListTile<String>(
+                        dense: true,
+                        value: id,
+                        title: Text(m.nameOf(id)),
+                      ),
+                  ],
+                ),
+              ),
+              SegmentedButton<WicketKind>(
+                segments: [
+                  ButtonSegment(
+                    value: WicketKind.retiredHurt,
+                    label: Text(tr('Retired hurt')),
+                  ),
+                  ButtonSegment(
+                    value: WicketKind.retiredOut,
+                    label: Text(tr('Retired out')),
+                  ),
+                ],
+                selected: {kind},
+                onSelectionChanged: (s) => setLocal(() => kind = s.first),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                kind == WicketKind.retiredHurt
+                    ? tr('Not a wicket. The batter can bat again later.')
+                    : tr('Counts as a wicket.'),
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Retire')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final ball = Ball(
+      seq: state.lastSeq + 1,
+      innings: inn.index,
+      strikerId: striker,
+      nonStrikerId: nonStriker ?? '',
+      bowlerId: _overrideBowler ?? _bowler(inn) ?? '',
+      wicket: Wicket(kind: kind, playerOutId: who),
+      scorerUid: _uid,
+      isEvent: true,
+    );
+    _send(m, ball);
+  }
+
   Future<void> _wicketDialog(CricketMatch m, MatchState state) async {
     final inn = state.current!;
     final result = await showDialog<_WicketInput>(
@@ -394,7 +510,7 @@ class _ScoringPageState extends State<ScoringPage> {
       builder: (_) => _WicketDialog(
         match: m,
         striker: _striker(inn)!,
-        nonStriker: _nonStriker(inn)!,
+        nonStriker: _nonStriker(inn),
         bowlingXi: m.xiOf(inn.bowlingTeamId),
       ),
     );
@@ -572,6 +688,7 @@ class _ScoringPad extends StatelessWidget {
     required this.onExtra,
     required this.onWicket,
     required this.onSwap,
+    required this.onRetire,
     required this.onChangeBowler,
     required this.forceBowlerPicker,
   });
@@ -580,7 +697,8 @@ class _ScoringPad extends StatelessWidget {
   final ValueChanged<int> onRuns;
   final ValueChanged<ExtraType> onExtra;
   final VoidCallback onWicket;
-  final VoidCallback onSwap;
+  final VoidCallback? onSwap;
+  final VoidCallback onRetire;
   final VoidCallback? onChangeBowler;
   final Widget? forceBowlerPicker;
 
@@ -647,7 +765,14 @@ class _ScoringPad extends StatelessWidget {
                 child: TextButton.icon(
                   onPressed: enabled ? onChangeBowler : null,
                   icon: const Icon(Icons.sports_baseball),
-                  label: const Text('Change bowler'),
+                  label: Text(tr('Change bowler')),
+                ),
+              ),
+              Expanded(
+                child: TextButton.icon(
+                  onPressed: enabled ? onRetire : null,
+                  icon: const Icon(Icons.healing),
+                  label: Text(tr('Retire')),
                 ),
               ),
             ],
@@ -676,7 +801,7 @@ class _WicketDialog extends StatefulWidget {
 
   final CricketMatch match;
   final String striker;
-  final String nonStriker;
+  final String? nonStriker;
   final List<String> bowlingXi;
 
   @override
@@ -698,7 +823,7 @@ class _WicketDialogState extends State<_WicketDialog> {
   List<WicketKind> get _allowedKinds => switch (_extra) {
     ExtraType.noBall => [WicketKind.runOut],
     ExtraType.wide => [WicketKind.stumped, WicketKind.runOut],
-    _ => WicketKind.values,
+    _ => WicketKind.values.where((k) => !k.isRetirement).toList(),
   };
 
   @override
@@ -706,7 +831,7 @@ class _WicketDialogState extends State<_WicketDialog> {
     final names = widget.match.playerNames;
     if (!_allowedKinds.contains(_kind)) _kind = _allowedKinds.first;
     final canChooseWho =
-        _kind == WicketKind.runOut || _kind == WicketKind.retiredOut;
+        _kind == WicketKind.runOut && widget.nonStriker != null;
     if (!canChooseWho) _out = widget.striker;
     return AlertDialog(
       title: Text(tr('How out?')),
@@ -745,7 +870,7 @@ class _WicketDialogState extends State<_WicketDialog> {
                 onChanged: (v) => setState(() => _out = v!),
                 child: Column(
                   children: [
-                    for (final id in [widget.striker, widget.nonStriker])
+                    for (final id in [widget.striker, widget.nonStriker!])
                       RadioListTile<String>(
                         dense: true,
                         value: id,
@@ -763,6 +888,10 @@ class _WicketDialogState extends State<_WicketDialog> {
                 items: [
                   for (final id in widget.bowlingXi)
                     DropdownMenuItem(value: id, child: Text(names[id] ?? 'Player')),
+                  DropdownMenuItem(
+                    value: substituteFielderId,
+                    child: Text(tr('Substitute fielder')),
+                  ),
                 ],
                 onChanged: (v) => setState(() => _fielder = v),
               ),

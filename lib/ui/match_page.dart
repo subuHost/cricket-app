@@ -6,12 +6,15 @@ import '../config.dart';
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
+import '../services/notifications.dart';
 import '../services/repository.dart';
 import 'camera_page.dart';
 import 'common.dart';
 import 'match_setup_page.dart';
 import 'scorecard_view.dart';
 import 'scoring_page.dart';
+import 'share_card_page.dart';
+import 'sponsor_editor.dart';
 
 /// The hub for one match: live scorecard for everyone, plus the right
 /// buttons for the organiser, scorer and camera phones.
@@ -127,16 +130,28 @@ class _MatchPageState extends State<MatchPage> {
       appBar: AppBar(
         title: Text(m.title),
         actions: [
-          IconButton(
+          FollowButton(topic: Notifications.matchTopic(m.id)),
+          PopupMenuButton<String>(
             tooltip: tr('Share on WhatsApp'),
             icon: const Icon(Icons.share),
-            onPressed: () => _share(m),
+            onSelected: (v) => v == 'image'
+                ? Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => ShareCardPage(match: m)),
+                  )
+                : _share(m),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'image', child: Text(tr('Share scorecard picture'))),
+              PopupMenuItem(value: 'link', child: Text(tr('Share live link'))),
+            ],
           ),
           if (isOwner)
             PopupMenuButton<String>(
               onSelected: (v) async {
                 if (v == 'abandon') {
                   await runSafely(context, () => _repo.abandonMatch(m.id));
+                } else if (v == 'sponsor') {
+                  await editMatchSponsor(context, m);
                 } else if (v == 'overlay') {
                   await Clipboard.setData(
                     ClipboardData(text: AppConfig.overlayUrl(m.id)),
@@ -144,12 +159,13 @@ class _MatchPageState extends State<MatchPage> {
                   if (context.mounted) showMessage(context, 'Overlay link copied');
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'sponsor', child: Text(tr('Sponsor'))),
+                const PopupMenuItem(
                   value: 'overlay',
                   child: Text('Copy OBS overlay link'),
                 ),
-                PopupMenuItem(value: 'abandon', child: Text('Abandon match')),
+                const PopupMenuItem(value: 'abandon', child: Text('Abandon match')),
               ],
             ),
         ],
@@ -239,7 +255,8 @@ class _MatchPageState extends State<MatchPage> {
                 label: Text(tr('Watch on YouTube')),
               ),
             ),
-          SponsorBanner(name: m.sponsorName, text: m.sponsorText),
+          SponsorBanner(name: m.sponsorName, text: m.sponsorText, logo: m.sponsorLogo),
+          PlayerOfMatchCard(match: m),
           ScorecardView(match: m),
         ],
       ),
@@ -363,6 +380,76 @@ class _JoinRequests extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Bell button: get alerts for this match or tournament.
+class FollowButton extends StatefulWidget {
+  const FollowButton({super.key, required this.topic});
+
+  final String topic;
+
+  @override
+  State<FollowButton> createState() => _FollowButtonState();
+}
+
+class _FollowButtonState extends State<FollowButton> {
+  bool? _following;
+
+  @override
+  void initState() {
+    super.initState();
+    Notifications.instance.isFollowing(widget.topic).then((v) {
+      if (mounted) setState(() => _following = v);
+    });
+  }
+
+  Future<void> _toggle() async {
+    final n = Notifications.instance;
+    if (_following == true) {
+      await n.unfollow(widget.topic);
+      if (mounted) setState(() => _following = false);
+      return;
+    }
+    final ok = await runSafely(context, () async {
+      final allowed = await n.follow(widget.topic);
+      if (!allowed) throw 'Allow notifications for this app in phone settings.';
+    });
+    if (ok && mounted) {
+      setState(() => _following = true);
+      showMessage(context, tr('You will get alerts for wickets and results.'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tr('Get alerts'),
+    onPressed: _following == null ? null : _toggle,
+    icon: Icon(
+      _following == true ? Icons.notifications_active : Icons.notifications_none,
+    ),
+  );
+}
+
+/// Player of the match, shown once the match is finished.
+class PlayerOfMatchCard extends StatelessWidget {
+  const PlayerOfMatchCard({super.key, required this.match});
+
+  final CricketMatch match;
+
+  @override
+  Widget build(BuildContext context) {
+    final potm = match.awards['playerOfMatch'] as Map?;
+    if (potm == null) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      color: const Color(0xFFFEF3C7),
+      child: ListTile(
+        leading: const Icon(Icons.emoji_events, color: Color(0xFFB45309)),
+        title: Text('${potm['name']}'),
+        subtitle: Text('${tr('Player of the match')} · ${potm['points']} MVP pts'),
+      ),
     );
   }
 }
