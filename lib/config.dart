@@ -1,0 +1,22 @@
+/// App-wide settings you fill in once after creating the Firebase project.
+/// See SETUP.md for where to find each value.
+class AppConfig {
+  /// Public web address of the live scorecard page (Firebase Hosting).
+  /// After `firebase deploy`, it is https://YOUR-PROJECT-ID.web.app
+  static const scorecardBaseUrl = 'https://YOUR-PROJECT-ID.web.app';
+
+  /// "Web client ID" from Firebase console > Authentication > Sign-in method
+  /// > Google > Web SDK configuration. Needed for Google sign-in on Android.
+  static const googleServerClientId = 'YOUR-WEB-CLIENT-ID.apps.googleusercontent.com';
+
+  /// AdMob banner ad unit. This is Google's official TEST id; replace it with
+  /// your real ad unit id before publishing.
+  static const bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
+
+  /// Link to a match's public scorecard page.
+  static String scorecardUrl(String matchId) => '$scorecardBaseUrl/?m=$matchId';
+
+  /// Link to the score overlay page for OBS / desktop streaming software.
+  static String overlayUrl(String matchId) =>
+      '$scorecardBaseUrl/overlay.html?m=$matchId';
+}

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live score</title>
+<style>
+  :root { --green: #1e6f3e; --ink: #101828; --muted: #64748b; --line: #e2e8f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #f8fafc; }
+  header { background: var(--green); color: #fff; padding: 16px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header .meta { opacity: .85; font-size: 13px; margin-top: 4px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  .score { font-size: 40px; font-weight: 800; }
+  .score small { font-size: 18px; font-weight: 500; color: var(--muted); }
+  .status { font-size: 16px; margin-top: 4px; }
+  .balls span { display: inline-block; min-width: 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 15px; background: #e2e8f0; margin: 2px; font-size: 13px; font-weight: 700; padding: 0 4px; }
+  .balls .w { background: #dc2626; color: #fff; } .balls .four { background: #2563eb; color: #fff; } .balls .six { background: #7c3aed; color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  td .how { display: block; color: var(--muted); font-size: 12px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .yt { display: inline-block; background: #dc2626; color: #fff; padding: 10px 14px; border-radius: 8px; text-decoration: none; font-weight: 700; }
+  .sponsor { background: #fef3c7; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Loading…</h1><div class="meta" id="meta"></div></header>
+<main id="app"></main>
+<script type="module">
+import { matchIdFromUrl, watchMatch, esc } from "./live.js";
+
+const app = document.getElementById("app");
+const id = matchIdFromUrl();
+if (!id) {
+  app.innerHTML = '<div class="card">No match selected.</div>';
+} else {
+  watchMatch(id, render, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
+}
+
+function ballClass(b) {
+  if (b.includes("W") && !b.includes("Wd")) return "w";
+  if (b === "4") return "four";
+  if (b === "6") return "six";
+  return "";
+}
+
+function render(m) {
+  document.getElementById("title").textContent = `${m.teamA?.name} vs ${m.teamB?.name}`;
+  document.title = `${m.teamA?.shortName} v ${m.teamB?.shortName} | Live score`;
+  document.getElementById("meta").textContent =
+    [m.status === "live" ? "LIVE" : m.status, m.ground, `${m.overs} overs`].filter(Boolean).join(" · ");
+
+  const live = m.live || {};
+  const card = m.scorecard || {};
+  let html = "";
+
+  if (m.sponsorName || m.sponsorText) {
+    html += `<div class="card sponsor"><b>${esc(m.sponsorName)}</b> ${esc(m.sponsorText)}</div>`;
+  }
+  if (live.battingTeam !== undefined) {
+    const bat = (b, star) => b ? `<div>${esc(b.name)}${star ? " *" : ""} &nbsp; <b>${b.runs}</b> (${b.balls})</div>` : "";
+    html += `<div class="card">
+      <div class="score">${esc(live.battingTeam)} ${live.runs}/${live.wickets} <small>(${esc(live.overs)}/${live.maxOvers})</small></div>
+      <div class="status">${esc(m.status === "completed" ? m.resultText : live.status)}</div>
+      ${m.status === "live" ? `
+        <div style="margin-top:10px">${bat(live.striker, true)}${bat(live.nonStriker, false)}</div>
+        ${live.bowler ? `<div class="muted" style="margin-top:6px">Bowler: ${esc(live.bowler.name)} ${esc(live.bowler.figures)}</div>` : ""}
+        <div class="balls" style="margin-top:8px">${(live.thisOver || []).map(b => `<span class="${ballClass(b)}">${esc(b)}</span>`).join("")}</div>` : ""}
+    </div>`;
+  } else {
+    html += `<div class="card">${esc(m.status === "scheduled" ? "The match has not started yet." : m.resultText)}</div>`;
+  }
+  if (m.youtubeUrl) {
+    html += `<div class="card"><a class="yt" href="${esc(m.youtubeUrl)}" target="_blank" rel="noopener">▶ Watch live on YouTube</a></div>`;
+  }
+  for (const inn of card.innings || []) {
+    html += `<div class="card"><h2>${esc(inn.team)} ${inn.runs}/${inn.wickets} (${esc(inn.overs)})</h2>
+      <table><tr><th>Batting</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
+      ${(inn.batters || []).map(b => `<tr><td>${esc(b.name)}<span class="how">${esc(b.dismissal)}</span></td><td><b>${b.runs}</b></td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${esc(b.sr)}</td></tr>`).join("")}
+      </table>
+      <p class="muted">Extras: ${esc(inn.extras)}</p>
+      <table><tr><th>Bowling</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>
+      ${(inn.bowlers || []).map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.overs)}</td><td>${b.maidens}</td><td>${b.runs}</td><td><b>${b.wickets}</b></td><td>${esc(b.economy)}</td></tr>`).join("")}
+      </table>
+      ${(inn.fallOfWickets || []).length ? `<p class="muted">Fall of wickets: ${inn.fallOfWickets.map(esc).join(", ")}</p>` : ""}
+    </div>`;
+  }
+  app.innerHTML = html;
+}
+</script>
+</body>
+</html>

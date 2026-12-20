@@ -1,64 +1,53 @@
 # Cricket App
 
-A local cricket app for Maharashtra: ball-by-ball scoring, tournaments, player stats, and YouTube live streaming with a live score bar.
+A local cricket app for Maharashtra: ball-by-ball scoring, tournaments, player stats, a public live scorecard, and YouTube live streaming with a live score bar. English and Hindi.
 
-The full version 1 spec is in the project's Claude Doc ("Local cricket app: version 1 feature spec").
+**First time? Follow [SETUP.md](SETUP.md)** to connect your own Firebase project and YouTube.
 
-## Current status: step 1, the streaming test
+## Version 1 features
 
-This first version only proves the hardest part works: the phone streams its camera to YouTube with a score bar drawn on the video. Tap the test buttons (0, 1, 2, 3, 4, 6, W, Wd) and the score bar on the stream updates.
+| Area | What it does |
+| --- | --- |
+| Sign-in and profiles | Google sign-in, player profile (role, batting and bowling style, city), English or Hindi |
+| Teams | Create teams, add players by name or phone, captain / vice-captain / keeper |
+| Match setup | Pick two teams, overs, players per side, ground, toss, playing XI |
+| Ball-by-ball scoring | Runs, wides, no-balls, byes, leg byes, all wicket types, undo, swap strike, change bowler, works offline |
+| Match code | 6-digit code per match. Other phones join as Scorer, Camera or Viewer; the organiser approves scorer and camera; one phone scores at a time with "Take over scoring" |
+| Live scorecard | In the app and on a public web page that opens from a WhatsApp link without installing anything |
+| YouTube streaming | Camera phone streams to the organiser's YouTube channel with a live score bar fed from the scorer's phone. Create the YouTube event automatically or paste a stream key. OBS overlay page for desktop streaming |
+| Tournaments | Teams, round-robin fixtures, points table with net run rate, most runs and wickets |
+| Player stats | Career batting and bowling, updated when each match finishes |
+| Money | AdMob banner on viewer screens, tournament sponsor banner on scorecards and the stream |
 
-| Step | What it adds | Status |
-| --- | --- | --- |
-| 1 | Phone streams to YouTube with a score bar | In testing |
-| 2 | Sign-in, player profiles, teams | Not started |
-| 3 | Match setup and ball-by-ball scoring, offline | Not started |
-| 4 | Match code, live scorecard link, WhatsApp share | Not started |
-| 5 | Live YouTube stream fed by the scorer's phone | Not started |
-| 6 | Tournaments, points table, player stats | Not started |
-| 7 | Hindi, ads, sponsor banners, polish | Not started |
-| 8 | Play Store closed test and launch | Not started |
+## How it works
 
-## Run it on your phone (Windows)
-
-1. Make sure `flutter doctor` shows no red items for Flutter and Android.
-2. Clone this repo and open a terminal in the folder:
-   ```
-   git clone https://github.com/subuHost/cricket-app.git
-   cd cricket-app
-   flutter pub get
-   ```
-3. Connect your Android phone with USB debugging on, and check `flutter devices` lists it.
-4. Run:
-   ```
-   flutter run
-   ```
-   The first build takes several minutes. Gradle may download Android SDK platform 37, which the streaming library needs.
-
-## Test the stream
-
-1. In [YouTube Studio](https://studio.youtube.com), click **Create > Go live**, choose **Stream**, and copy the **Stream key**. Your channel must be verified for live streaming first.
-2. In the app, tap the settings icon (top right), paste the stream key, and tap **Save**.
-3. Point the phone at something, tap **Go live**, and watch YouTube Studio. The video appears after 10 to 20 seconds.
-4. Tap the scoring buttons on the right. The score bar on YouTube should change a few seconds later.
-5. Tap **Stop** when done.
-
-Things to report back: does the video appear, does the score bar update, how long the delay is, and whether the phone gets hot or the video stutters on mobile data.
-
-## Tech
-
-- Flutter (Android first)
-- [haishin_kit](https://pub.dev/packages/haishin_kit) for RTMP streaming and drawing the score bar onto the video
-- Firebase (from step 2) for sign-in, the database and live updates
+- **Flutter** Android app, **Firebase** (Authentication + Firestore) on the free Spark plan, **Firebase Hosting** for the web scorecard.
+- Every ball is a Firestore document `matches/{id}/balls/{seq}`. The id is the ball's running number and security rules let a ball be created only once, by the phone that is currently scoring, so two phones can never double-count a ball.
+- The scorer phone replays all balls through the scoring engine (`lib/scoring/engine.dart`, unit tested) and writes a small `live` summary and full `scorecard` onto the match document. Viewers, the camera phone and the web page only read that one document: about one read per ball per viewer.
+- The camera phone draws the score bar as an image and composites it onto the video with [haishin_kit](https://pub.dev/packages/haishin_kit), then streams over RTMP.
 
 ## Project layout
 
 ```
 lib/
-  main.dart                       App start, landscape only
-  scoring/test_score.dart         Temporary test score for step 1
-  streaming/stream_page.dart      Camera, Go live button, test scoring buttons
-  streaming/score_bar_renderer.dart  Draws the score bar image
-  streaming/settings_page.dart    Stream key screen
-  streaming/stream_settings.dart  Saves the stream key on the phone
+  main.dart                    Start-up (Firebase, ads)
+  config.dart                  Values you fill in during setup
+  l10n/strings.dart            Hindi translations (tr('English text'))
+  models/models.dart           Player, Team, Tournament, Match
+  scoring/                     Pure scoring logic (engine, points table, fixtures, snapshot)
+  services/                    Sign-in, Firestore repository, YouTube API
+  streaming/                   Score bar image and stream settings
+  ui/                          Screens
+hosting/                       Public web scorecard and OBS overlay
+firestore.rules                Security rules
+test/engine_test.dart          Scoring engine, points table and fixtures tests
+```
+
+## Commands
+
+```
+flutter test          # run the tests
+flutter analyze       # check the code
+flutter run           # run on a connected phone
+firebase deploy --only firestore:rules,hosting
 ```

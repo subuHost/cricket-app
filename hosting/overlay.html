@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Score overlay</title>
+<!--
+  Score bar for OBS / vMix. Add a "Browser" source with this page's link
+  (overlay.html?m=MATCH_ID), size 1280x720. The background is transparent.
+-->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+  .bar { position: absolute; left: 20px; right: 20px; bottom: 20px; height: 96px; display: flex; align-items: stretch;
+         background: rgba(16, 24, 40, .9); color: #fff; border-radius: 14px; overflow: hidden; }
+  .teams { background: #1e6f3e; width: 210px; padding: 10px 16px; }
+  .teams b { font-size: 26px; display: block; } .teams span { font-size: 16px; color: #d1fae5; }
+  .score { width: 180px; padding: 4px 16px; } .score b { font-size: 46px; display: block; line-height: 1.2; } .score span { color: #cbd5e1; }
+  .bat { flex: 1; padding: 12px 8px; font-size: 22px; } .bat div:last-child { color: #cbd5e1; margin-top: 10px; }
+  .bowl { width: 280px; padding: 12px 8px; font-size: 20px; } .bowl div:last-child { color: #fde68a; margin-top: 10px; }
+  .balls { display: flex; align-items: center; gap: 4px; padding-right: 14px; }
+  .balls span { width: 36px; height: 36px; border-radius: 18px; background: #334155; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+  .balls .w { background: #dc2626; } .balls .four { background: #2563eb; } .balls .six { background: #7c3aed; }
+</style>
+</head>
+<body>
+<div class="bar" id="bar" style="display:none"></div>
+<script type="module">
+import { matchIdFromUrl, watchMatch, esc } from "./live.js";
+const bar = document.getElementById("bar");
+const id = matchIdFromUrl();
+if (id) watchMatch(id, render, () => {});
+
+function cls(b) {
+  if (b.includes("W") && !b.includes("Wd")) return "w";
+  return b === "4" ? "four" : b === "6" ? "six" : "";
+}
+
+function render(m) {
+  const l = m.live || {};
+  if (l.battingTeam === undefined) { bar.style.display = "none"; return; }
+  const bat = (b, star) => b ? `${esc(b.name)}${star ? "*" : ""} ${b.runs} (${b.balls})` : "";
+  bar.innerHTML = `
+    <div class="teams"><b>${esc(l.battingTeam)} v ${esc(l.bowlingTeam)}</b><span>${esc(m.sponsorName || "")}</span></div>
+    <div class="score"><b>${l.runs}/${l.wickets}</b><span>${esc(l.overs)} ov</span></div>
+    <div class="bat"><div><b>${bat(l.striker, true)}</b></div><div>${bat(l.nonStriker, false)}</div></div>
+    <div class="bowl"><div>${l.bowler ? esc(l.bowler.name + "  " + l.bowler.figures) : ""}</div><div>${esc(l.status)}</div></div>
+    <div class="balls">${(l.thisOver || []).slice(-6).map(b => `<span class="${cls(b)}">${esc(b)}</span>`).join("")}</div>`;
+  bar.style.display = "flex";
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../config.dart';
+
+/// The signed-in person's profile, stored at users/{uid}.
+class AppUser {
+  const AppUser({
+    required this.uid,
+    required this.name,
+    required this.phone,
+    required this.city,
+    required this.language,
+  });
+
+  final String uid;
+  final String name;
+  final String phone;
+  final String city;
+
+  /// 'en' or 'hi'.
+  final String language;
+
+  /// Every user also has a player profile with the same id.
+  String get playerId => uid;
+
+  bool get isComplete => name.isNotEmpty;
+
+  static AppUser fromDoc(String uid, Map<String, dynamic>? m) => AppUser(
+    uid: uid,
+    name: m?['name'] as String? ?? '',
+    phone: m?['phone'] as String? ?? '',
+    city: m?['city'] as String? ?? '',
+    language: m?['language'] as String? ?? 'en',
+  );
+}
+
+/// Google sign-in, connected to Firebase Authentication.
+class AuthService extends ChangeNotifier {
+  AuthService._();
+
+  static final instance = AuthService._();
+
+  final _auth = FirebaseAuth.instance;
+  final _db = FirebaseFirestore.instance;
+  bool _googleReady = false;
+  GoogleSignInAccount? _googleAccount;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _profileSub;
+
+  User? get firebaseUser => _auth.currentUser;
+  String? get uid => _auth.currentUser?.uid;
+
+  AppUser? _profile;
+  AppUser? get profile => _profile;
+
+  bool _loading = true;
+  bool get loading => _loading;
+
+  Future<void> start() async {
+    _auth.authStateChanges().listen((user) {
+      _profileSub?.cancel();
+      if (user == null) {
+        _profile = null;
+        _loading = false;
+        notifyListeners();
+        return;
+      }
+      _profileSub = _db.doc('users/${user.uid}').snapshots().listen((doc) {
+        _profile = AppUser.fromDoc(user.uid, doc.data());
+        _loading = false;
+        notifyListeners();
+      });
+    });
+  }
+
+  Future<void> _initGoogle() async {
+    if (_googleReady) return;
+    await GoogleSignIn.instance.initialize(
+      serverClientId: AppConfig.googleServerClientId,
+    );
+    _googleReady = true;
+  }
+
+  Future<void> signInWithGoogle() async {
+    await _initGoogle();
+    final account = await GoogleSignIn.instance.authenticate();
+    _googleAccount = account;
+    final idToken = account.authentication.idToken;
+    final credential = GoogleAuthProvider.credential(idToken: idToken);
+    await _auth.signInWithCredential(credential);
+  }
+
+  /// Returns an access token for extra Google permissions (used for YouTube).
+  /// Must be called from a button tap, because Google may show a consent page.
+  Future<String> accessTokenFor(List<String> scopes) async {
+    await _initGoogle();
+    var account = _googleAccount;
+    account ??= await GoogleSignIn.instance.attemptLightweightAuthentication();
+    account ??= await GoogleSignIn.instance.authenticate();
+    _googleAccount = account;
+    final existing = await account.authorizationClient.authorizationForScopes(
+      scopes,
+    );
+    if (existing != null) return existing.accessToken;
+    final granted = await account.authorizationClient.authorizeScopes(scopes);
+    return granted.accessToken;
+  }
+
+  Future<void> saveProfile({
+    required String name,
+    required String phone,
+    required String city,
+    required String language,
+    required String role,
+    required String battingStyle,
+    required String bowlingStyle,
+  }) async {
+    final id = uid!;
+    final batch = _db.batch();
+    batch.set(_db.doc('users/$id'), {
+      'name': name,
+      'phone': phone,
+      'city': city,
+      'language': language,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    // The user's own player profile shares their uid.
+    batch.set(_db.doc('players/$id'), {
+      'name': name,
+      'nameLower': name.toLowerCase(),
+      'phone': phone,
+      'city': city,
+      'role': role,
+      'battingStyle': battingStyle,
+      'bowlingStyle': bowlingStyle,
+      'userId': id,
+      'createdBy': id,
+    }, SetOptions(merge: true));
+    await batch.commit();
+  }
+
+  Future<void> setLanguage(String language) async {
+    await _db.doc('users/${uid!}').set({
+      'language': language,
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> signOut() async {
+    try {
+      await _initGoogle();
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {
+      // Signing out of Google is best effort; Firebase sign-out is what counts.
+    }
+    _googleAccount = null;
+    await _auth.signOut();
+  }
+}
