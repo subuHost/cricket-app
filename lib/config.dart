@@ -2,8 +2,8 @@
 /// See SETUP.md for where to find each value.
 class AppConfig {
   /// Public web address of the live scorecard page (Firebase Hosting).
-  /// After `firebase deploy`, it is https://YOUR-PROJECT-ID.web.app
-  static const scorecardBaseUrl = 'https://YOUR-PROJECT-ID.web.app';
+  /// After `firebase deploy`, it is https://local-cricket-8713d.web.app
+  static const scorecardBaseUrl = 'https://local-cricket-8713d.web.app';
 
   /// "Web client ID" from Firebase console > Authentication > Sign-in method
   /// > Google > Web SDK configuration. Needed for Google sign-in on Android.
