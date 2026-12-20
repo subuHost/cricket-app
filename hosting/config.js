@@ -1,9 +1,7 @@
-// Firebase web config for the public scorecard pages.
-// Firebase console > Project settings > Your apps > Add app > Web (</>),
-// then copy the firebaseConfig values here. See SETUP.md.
+// Firebase web config for the public scorecard pages (not secret).
 export const firebaseConfig = {
-  apiKey: "REPLACE_ME",
-  authDomain: "REPLACE_ME.firebaseapp.com",
-  projectId: "REPLACE_ME",
-  appId: "REPLACE_ME",
+  apiKey: "AIzaSyAktVgZtcVZY5jP-U5pLrPlGdJEZyGP5BU",
+  authDomain: "local-cricket-8713d.firebaseapp.com",
+  projectId: "local-cricket-8713d",
+  appId: "1:279740590805:web:6b9917ccccc1ed1bc4505c",
 };

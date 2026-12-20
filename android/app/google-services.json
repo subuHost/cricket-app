@@ -7,49 +7,20 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:279740590805:android:70803e3db0159a2ec4505c",
-        "android_client_info": {
-          "package_name": "com.cricket"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "279740590805-9e7u59tcni8414rfa63pvavn7kknhbsl.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.cricket",
-            "certificate_hash": "277a850224768c0028dab172683c0f3b0ae43d8f"
-          }
-        },
-        {
-          "client_id": "279740590805-3taodpq1qvgavhlu2nr7odg2vmuu9c5t.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDcLXySSQR9r-aFG36gw4erRYZ24TRASFI"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "279740590805-3taodpq1qvgavhlu2nr7odg2vmuu9c5t.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:279740590805:android:c7c6803c763b3f2bc4505c",
+        "mobilesdk_app_id": "1:279740590805:android:3b5923b2a085000bc4505c",
         "android_client_info": {
           "package_name": "com.localcricket.cricket_app"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "279740590805-r7rvppuo8gekpommvigvpcsvtvfs9784.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.localcricket.cricket_app",
+            "certificate_hash": "277a850224768c0028dab172683c0f3b0ae43d8f"
+          }
+        },
         {
           "client_id": "279740590805-3taodpq1qvgavhlu2nr7odg2vmuu9c5t.apps.googleusercontent.com",
           "client_type": 3
