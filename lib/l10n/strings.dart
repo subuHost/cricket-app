@@ -35,6 +35,7 @@ const _hi = <String, String>{
   'Save': 'सेव करें',
   'Sign out': 'साइन आउट',
   'Edit profile': 'प्रोफ़ाइल बदलें',
+  'Delete account': 'खाता हटाएँ',
   'Batter': 'बल्लेबाज़',
   'Bowler': 'गेंदबाज़',
   'All-rounder': 'ऑलराउंडर',

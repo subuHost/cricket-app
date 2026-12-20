@@ -13,6 +13,10 @@ class AppConfig {
   /// your real ad unit id before publishing.
   static const bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
 
+  /// Privacy policy and account deletion pages (needed for Google Play).
+  static const privacyUrl = '$scorecardBaseUrl/privacy.html';
+  static const deleteAccountUrl = '$scorecardBaseUrl/delete-account.html';
+
   /// Link to a match's public scorecard page.
   static String scorecardUrl(String matchId) => '$scorecardBaseUrl/?m=$matchId';
 

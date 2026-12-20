@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../config.dart';
 
 import '../l10n/strings.dart';
 import '../models/models.dart';
@@ -26,11 +29,19 @@ class ProfilePage extends StatelessWidget {
             ),
           ),
           PopupMenuButton<String>(
-            onSelected: (v) {
+            onSelected: (v) async {
               if (v == 'out') auth.signOut();
+              if (v == 'privacy') {
+                SharePlus.instance.share(
+                  ShareParams(uri: Uri.parse(AppConfig.privacyUrl)),
+                );
+              }
+              if (v == 'delete') await _confirmDelete(context);
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: 'out', child: Text(tr('Sign out'))),
+              const PopupMenuItem(value: 'privacy', child: Text('Privacy policy')),
+              PopupMenuItem(value: 'delete', child: Text(tr('Delete account'))),
             ],
           ),
         ],
@@ -42,6 +53,34 @@ class ProfilePage extends StatelessWidget {
             : PlayerProfileBody(player: player),
       ),
     );
+  }
+}
+
+Future<void> _confirmDelete(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('Delete account')),
+      content: const Text(
+        'This deletes your profile and career stats and signs you out. '
+        'Your name stays on scorecards of matches already played. '
+        'This cannot be undone.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(tr('Delete account')),
+        ),
+      ],
+    ),
+  );
+  if (ok == true && context.mounted) {
+    await runSafely(context, AuthService.instance.deleteAccount);
   }
 }
 

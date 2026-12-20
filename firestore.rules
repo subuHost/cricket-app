@@ -27,6 +27,7 @@ service cloud.firestore {
         resource.data.createdBy == me() ||
         onlyChanges(['stats'])
       );
+      allow delete: if signedIn() && playerId == me();
     }
 
     match /teams/{teamId} {

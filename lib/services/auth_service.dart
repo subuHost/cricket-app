@@ -149,6 +149,27 @@ class AuthService extends ChangeNotifier {
     }, SetOptions(merge: true));
   }
 
+  /// Deletes the person's account: their profile, their own player profile
+  /// (past scorecards keep the name only) and the sign-in itself.
+  /// Google Play requires apps with accounts to offer this.
+  Future<void> deleteAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    final id = user.uid;
+    // Sign in again first: Firebase only deletes recently signed-in accounts.
+    await _initGoogle();
+    final account = await GoogleSignIn.instance.authenticate();
+    await user.reauthenticateWithCredential(
+      GoogleAuthProvider.credential(idToken: account.authentication.idToken),
+    );
+    final batch = _db.batch();
+    batch.delete(_db.doc('players/$id'));
+    batch.delete(_db.doc('users/$id'));
+    await batch.commit();
+    await user.delete();
+    await signOut();
+  }
+
   Future<void> signOut() async {
     try {
       await _initGoogle();
