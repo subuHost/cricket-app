@@ -32,14 +32,29 @@
 <header><h1 id="title">Loading…</h1><div class="meta" id="meta"></div></header>
 <main id="app"></main>
 <script type="module">
-import { matchIdFromUrl, watchMatch, esc } from "./live.js";
+import { matchIdFromUrl, watchMatch, watchLiveMatches, esc } from "./live.js";
 
 const app = document.getElementById("app");
 const id = matchIdFromUrl();
 if (!id) {
-  app.innerHTML = '<div class="card">No match selected.</div>';
+  document.getElementById("title").textContent = "Live matches";
+  watchLiveMatches(renderList, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
 } else {
   watchMatch(id, render, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
+}
+
+function renderList(list) {
+  if (!list.length) {
+    app.innerHTML = '<div class="card">No matches are live right now.</div>';
+    return;
+  }
+  app.innerHTML = list.map((m) => {
+    const l = m.live || {};
+    const score = l.battingTeam !== undefined
+      ? `${esc(l.battingTeam)} ${l.runs}/${l.wickets} (${esc(l.overs)}) · ${esc(l.status)}` : "Starting soon";
+    return `<a class="card" style="display:block;color:inherit;text-decoration:none" href="?m=${encodeURIComponent(m.id)}">
+      <b>${esc(m.teamA?.name)} vs ${esc(m.teamB?.name)}</b><div class="muted">${score}</div></a>`;
+  }).join("");
 }
 
 function ballClass(b) {
