@@ -24,7 +24,7 @@ merges, its PR updates the status here.
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
 | 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
-| 9 | Export scorecard and tournament PDF | To do | `feat/step-9-pdf` | |
+| 9 | Export scorecard and tournament PDF | In review | `feat/step-9-pdf` | |
 | 10 | Player and team photos, team logos | To do | `feat/step-10-photos` | Blaze (Storage) |
 | 11 | UI/UX theme and polish | To do | `feat/ui-theme` | Steps 3 to 10 |
 | 12 | Built-in live streaming (Mux) alongside YouTube | Later | `feat/live-streaming` | Blaze, Mux account |
@@ -93,6 +93,19 @@ Build order:
   "revised target". Follow-ups: reducing overs during the **first** innings
   (today only the chase can be cut, the owner can still edit `overs` before
   the match), and a "no result" when too few overs are possible.
+
+### Step 9: scorecard and tournament PDF (built)
+- `features/export/`: `buildScorecardPdf` and `buildTournamentPdf` (package
+  `pdf`), shared with `share_plus`. No Firestore changes.
+- The `pdf` package can't shape Devanagari, so `PdfText` draws any text with
+  letters outside Latin-1 through Flutter as a small picture (two passes:
+  collect, then draw). English text stays real text.
+- `tournaments/domain/tournament_standings.dart` works out the points table
+  and top players from the match list. The tournament screen still has its
+  own copy of this; Step 7 can switch `_PointsTableView` and `_Leaderboard`
+  to it.
+- Follow-ups: Step 20 certificates can reuse `PdfText`; super over innings
+  show with their label from the scorecard map.
 
 ### Steps 14 to 17: Local Cricket Finder (Module 1)
 - Firestore has no distance query. Store a geohash and query a few ranges, then

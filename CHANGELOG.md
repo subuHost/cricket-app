@@ -6,6 +6,15 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Scorecard PDF: "Share scorecard PDF" in a match's share menu makes an A4
+  PDF of the full scorecard (toss, result, player of the match, batting,
+  bowling, extras, fall of wickets, sponsor, link to the live page) and opens
+  the share sheet (WhatsApp, Drive, print). Tournament PDF: the PDF button
+  on a tournament shares its points table with NRR, results and top players
+  (MVP points, most runs, most wickets). Hindi and Marathi text (names and
+  labels) is drawn by the phone so letters join correctly; English stays
+  searchable text. Made on the phone from data already loaded, so it needs
+  no server and costs no extra reads.
 - Super over: when a match is tied the scorer can play a super over (one over
   and two wickets each, the side that batted second bats first), and another
   one if the super over is tied too. Super overs are shown on the scorecard

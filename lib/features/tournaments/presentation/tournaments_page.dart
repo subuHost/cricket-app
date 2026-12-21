@@ -13,6 +13,7 @@ import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/core/widgets/common.dart';
+import 'package:cricket_app/features/export/presentation/share_pdf.dart';
 import 'package:cricket_app/features/matches/presentation/match_page.dart';
 import 'package:cricket_app/features/matches/presentation/matches_page.dart';
 import 'package:cricket_app/features/matches/presentation/sponsor_editor.dart';
@@ -234,6 +235,18 @@ class TournamentPage extends StatelessWidget {
                           '${AppConfig.tournamentUrl(t.id)}',
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: tr('Share tournament PDF'),
+                  icon: const Icon(Icons.picture_as_pdf),
+                  onPressed: () async {
+                    final matches = await context.read(
+                      tournamentMatchesProvider(t.id).future,
+                    );
+                    if (context.mounted) {
+                      await shareTournamentPdf(context, t, matches);
+                    }
+                  },
                 ),
                 if (isOwner)
                   IconButton(

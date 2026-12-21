@@ -13,6 +13,7 @@ import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/notifications/data/notifications.dart';
 import 'package:cricket_app/features/streaming/presentation/camera_page.dart';
 import 'package:cricket_app/core/widgets/common.dart';
+import 'package:cricket_app/features/export/presentation/share_pdf.dart';
 import 'package:cricket_app/features/matches/presentation/match_setup_page.dart';
 import 'package:cricket_app/features/matches/presentation/scorecard_view.dart';
 import 'package:cricket_app/features/matches/presentation/scoring_page.dart';
@@ -145,17 +146,24 @@ class _MatchPageState extends State<MatchPage> {
           PopupMenuButton<String>(
             tooltip: tr('Share on WhatsApp'),
             icon: const Icon(Icons.share),
-            onSelected: (v) => v == 'image'
-                ? Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => ShareCardPage(match: m)),
-                  )
-                : _share(m),
+            onSelected: (v) => switch (v) {
+              'image' => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => ShareCardPage(match: m)),
+              ),
+              'pdf' => shareScorecardPdf(context, m),
+              _ => _share(m),
+            },
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'image',
                 child: Text(tr('Share scorecard picture')),
               ),
+              if (((m.scorecard['innings'] as List?) ?? const []).isNotEmpty)
+                PopupMenuItem(
+                  value: 'pdf',
+                  child: Text(tr('Share scorecard PDF')),
+                ),
               PopupMenuItem(value: 'link', child: Text(tr('Share live link'))),
             ],
           ),

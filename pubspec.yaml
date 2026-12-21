@@ -53,6 +53,7 @@ dependencies:
   go_router: ^18.2.1
   cricket_engine:
     path: packages/cricket_engine
+  pdf: ^3.14.0
 
 dev_dependencies:
   flutter_test:
