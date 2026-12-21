@@ -310,3 +310,23 @@ String formatLabel(CricketFormat f) => switch (f) {
   CricketFormat.t20 => 'T20',
   CricketFormat.longer => tr('Longer matches'),
 };
+
+/// Short weekday name; [weekday] is 1 (Monday) to 7 (Sunday).
+String dayShortLabel(int weekday) =>
+    tr(const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekday - 1]);
+
+String daySlotLabel(DaySlot s) => switch (s) {
+  DaySlot.morning => tr('Morning'),
+  DaySlot.afternoon => tr('Afternoon'),
+  DaySlot.evening => tr('Evening'),
+  DaySlot.night => tr('Night'),
+};
+
+/// "Today", "Tomorrow" or a short date such as "Sat 27/12".
+String dayLabel(DateTime d, {DateTime? now}) {
+  final today = DateUtils.dateOnly(now ?? DateTime.now());
+  final diff = DateUtils.dateOnly(d).difference(today).inDays;
+  if (diff == 0) return tr('Today');
+  if (diff == 1) return tr('Tomorrow');
+  return '${dayShortLabel(d.weekday)} ${d.day}/${d.month}';
+}

@@ -30,7 +30,7 @@ merges, its PR updates the status here.
 | 12 | Built-in live streaming (Mux) alongside YouTube | Later | `feat/live-streaming` | Blaze, Mux account |
 | 13 | Play Store public release | Later | `chore/release-*` | Real AdMob ids, contact email, dev/prod split |
 | 14 | Profile and team foundations: locality, coarse location, skill, age group, formats, search opt-in; team `admins` | In review | `claude/project-thread-a82cln` | |
-| 15 | Availability and posts: weekly availability, "need players" and "looking for a team" posts | To do | `feat/step-15-availability` | 14 |
+| 15 | Availability and posts: weekly availability, "need players" and "looking for a team" posts | In review | `claude/project-thread-d85yjd` | 14 |
 | 16 | Nearby search: players, teams, tournaments, grounds within X km; grounds directory; Report button | To do | `feat/step-16-nearby` | 14, 15 |
 | 17 | Requests: join a team, challenge a team (accepted challenge creates the match) | To do | `feat/step-17-requests` | 15; push alerts after Step 2 |
 | 18 | Verification: phone-verified players, verified organisers, results confirmed by both captains | Later | `feat/step-18-verification` | Step 2, Blaze (SMS) |
@@ -128,6 +128,33 @@ Build order:
   permission only).
 - Follow-ups: an admin can't yet add players by an "invite" (only owners
   pick admins from squad players who have an account); Marathi area names.
+
+### Step 15: availability and posts (built)
+- Player field `availability`: keys such as `sat_morning` (days `mon` to
+  `sun`, parts `morning`, `afternoon`, `evening`, `night`; at most 28), so
+  Step 16 can match a day with `array-contains`. `WeeklySlot` in
+  `features/players/domain/availability.dart`.
+- `posts/{id}`: `type` (`needPlayers`, `lookingForTeam`), `authorId`,
+  `authorName`, `teamId`/`teamName` (need players only, author must be a
+  team admin), `locality`, `geohash5`, `date`, `slot`, `format`, `skill`,
+  `playersNeeded` (1 to 11), `note` (300 characters), `closed`,
+  `expiresAt` (end of the match day, at most 32 days ahead), `createdAt`.
+  Lists query `type ==` and `expiresAt >` now, so closing a post sets
+  `expiresAt` to now. Readable by anyone signed in.
+- `posts/{id}/replies/{uid}`: one per person, readable only by them, the
+  author and the team's admins. The author sets `status` (`sent`,
+  `accepted`, `declined`) and `answer`. A copy of the post's type, title and
+  date is kept on the reply for the "My replies" list (collection-group
+  query on `uid`).
+- Rules block 10-digit numbers (spaces, dashes, dots, brackets and + are
+  ignored) in notes, messages and answers. Only adults (age group `adult` or
+  `over40`) post "looking for a team" or answer "need players".
+- App: a Find tab (need players, looking for a team, mine), a post page with
+  replies, and a weekly grid on the profile. Link `/p/<id>` opens a post.
+- Follow-ups: a limit on posts per person (needs a counter or a server
+  function), notifications for new replies and answers (after Blaze), a
+  scheduled cleanup of old posts (after Blaze), "accept" adding the player to
+  the squad (Step 17), team availability, and distance filters (Step 16).
 
 ### Steps 14 to 17: Local Cricket Finder (Module 1)
 - Firestore has no distance query. Store a geohash and query a few ranges, then

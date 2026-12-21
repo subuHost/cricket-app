@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:cricket_app/core/data/firestore_read.dart';
+import 'package:cricket_app/features/players/domain/availability.dart';
+
+export 'package:cricket_app/features/players/domain/availability.dart';
 
 // ---------------------------------------------------------------------------
 // Players
@@ -92,8 +95,10 @@ class Player {
     this.ageGroup,
     List<CricketFormat>? formats,
     this.discoverable = false,
+    Iterable<WeeklySlot>? availability,
     PlayerStats? stats,
   }) : formats = formats ?? [],
+       availability = {...?availability},
        stats = stats ?? PlayerStats();
 
   final String id;
@@ -119,6 +124,9 @@ class Player {
   /// The player chose to appear in player search. Only the person can turn
   /// it on for themselves, and never when under 18 (also checked by rules).
   bool discoverable;
+
+  /// When the player is usually free in a week (Step 15).
+  final Set<WeeklySlot> availability;
 
   final PlayerStats stats;
 
@@ -146,7 +154,13 @@ class Player {
     'formats': [for (final f in formats) f.name],
     // Never stored as true unless allowed, so search can trust it.
     'discoverable': searchable,
+    'availability': availabilityKeys,
   };
+
+  /// Stored availability, in week order.
+  List<String> get availabilityKeys => [
+    for (final s in WeeklySlot.parseAll(availability.map((e) => e.key))) s.key,
+  ];
 
   static Player fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) =>
       fromMap(doc.id, doc.data() ?? {});
@@ -170,6 +184,7 @@ class Player {
           ?_enumByName(CricketFormat.values, f),
       ],
       discoverable: m['discoverable'] == true,
+      availability: WeeklySlot.parseAll(readStrings(m['availability'])),
       stats: PlayerStats.fromMap(readMap(m['stats'])),
     );
   }

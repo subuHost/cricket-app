@@ -148,6 +148,18 @@ class PlayerProfileBody extends StatelessWidget {
               ],
             ),
           ),
+        if (player.availability.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.event_available, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(availabilitySummary(player.availability))),
+              ],
+            ),
+          ),
         if (player.battingStyle.isNotEmpty || player.bowlingStyle.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -186,6 +198,18 @@ class PlayerProfileBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "Sat morning, evening · Sun morning", in week order.
+String availabilitySummary(Iterable<WeeklySlot> slots) {
+  final byDay = <int, List<DaySlot>>{};
+  for (final s in WeeklySlot.parseAll(slots.map((e) => e.key))) {
+    byDay.putIfAbsent(s.weekday, () => []).add(s.slot);
+  }
+  return [
+    for (final e in byDay.entries)
+      '${dayShortLabel(e.key)} ${e.value.map(daySlotLabel).join(', ')}',
+  ].join(' · ');
 }
 
 /// Public finder details: area, skill, age group (never a birth date) and
@@ -295,6 +319,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             ..skill = p.skill
             ..ageGroup = p.ageGroup
             ..discoverable = p.discoverable;
+          _finder.availability
+            ..clear()
+            ..addAll(p.availability);
           _finder.formats
             ..clear()
             ..addAll(p.formats);
@@ -409,6 +436,16 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             const SizedBox(height: 8),
             SectionTitle(tr('Find matches near you')),
             _FinderFields(player: _finder, onChanged: () => setState(() {})),
+            const SizedBox(height: 8),
+            Text(
+              tr('When are you usually free?'),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            AvailabilityGrid(
+              selected: _finder.availability,
+              onChanged: () => setState(() {}),
+            ),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _busy ? null : _save,
@@ -517,6 +554,55 @@ class _FinderFields extends StatelessWidget {
                   onChanged();
                 },
         ),
+      ],
+    );
+  }
+}
+
+/// Days down the side, parts of the day across. Tapping a cell turns that
+/// slot on or off in [selected].
+class AvailabilityGrid extends StatelessWidget {
+  const AvailabilityGrid({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final Set<WeeklySlot> selected;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Table(
+      columnWidths: const {0: IntrinsicColumnWidth()},
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [
+        TableRow(
+          children: [
+            const SizedBox.shrink(),
+            for (final s in DaySlot.values)
+              Center(child: Text(daySlotLabel(s), style: small)),
+          ],
+        ),
+        for (var day = 1; day <= 7; day++)
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(dayShortLabel(day)),
+              ),
+              for (final s in DaySlot.values)
+                Checkbox(
+                  value: selected.contains(WeeklySlot(day, s)),
+                  onChanged: (on) {
+                    final slot = WeeklySlot(day, s);
+                    on == true ? selected.add(slot) : selected.remove(slot);
+                    onChanged();
+                  },
+                ),
+            ],
+          ),
       ],
     );
   }
