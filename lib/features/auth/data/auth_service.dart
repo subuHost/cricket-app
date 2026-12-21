@@ -227,6 +227,7 @@ class AuthService extends ChangeNotifier {
     await user.reauthenticateWithCredential(
       GoogleAuthProvider.credential(idToken: account.authentication.idToken),
     );
+    await _deleteFinderPosts(id);
     final batch = _db.batch();
     final number = PlayerRepository.normalisePhone(profile?.phone ?? '');
     if (number.length == 10) await _dropPhoneEntry(batch, number, id);
@@ -235,6 +236,46 @@ class AuthService extends ChangeNotifier {
     await batch.commit();
     await user.delete();
     await signOut();
+  }
+
+  /// Removes the person's finder posts (with their replies) and their
+  /// replies to other posts (Step 15). Best effort: a failure here must not
+  /// stop the account from being deleted.
+  Future<void> _deleteFinderPosts(String id) async {
+    try {
+      final posts = await _db
+          .collection('posts')
+          .where('authorId', isEqualTo: id)
+          .orderBy('expiresAt', descending: true)
+          .limit(30)
+          .get();
+      for (final post in posts.docs) {
+        final replies = await post.reference
+            .collection('replies')
+            .orderBy('createdAt')
+            .limit(100)
+            .get();
+        final batch = _db.batch();
+        for (final r in replies.docs) {
+          batch.delete(r.reference);
+        }
+        batch.delete(post.reference);
+        await batch.commit();
+      }
+      final mine = await _db
+          .collectionGroup('replies')
+          .where('uid', isEqualTo: id)
+          .orderBy('createdAt', descending: true)
+          .limit(30)
+          .get();
+      final batch = _db.batch();
+      for (final r in mine.docs) {
+        batch.delete(r.reference);
+      }
+      await batch.commit();
+    } catch (_) {
+      // Left-over posts expire on their own and are hidden from lists.
+    }
   }
 
   Future<void> signOut() async {
