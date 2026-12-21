@@ -20,7 +20,7 @@ merges, its PR updates the status here.
 | 2 | Data and security: Cloud Functions own derived data, App Check, dev/prod projects | Waiting | `feat/step-2-server-data` | Blaze plan, dev Firebase project |
 | 3 | Quick match with no saved teams | Done (1.2) | merged | |
 | 4 | Super over and revised target (reduced overs, D/L-style par) | In review (1.3) | `feat/step-4-super-over` | |
-| 5 | Partnerships, wagon wheel, Manhattan and worm charts | Next | `feat/step-5-charts` | |
+| 5 | Partnerships, wagon wheel, Manhattan and worm charts | In review (1.3) | `feat/step-5-charts` | |
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
 | 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
@@ -93,6 +93,23 @@ Build order:
   "revised target". Follow-ups: reducing overs during the **first** innings
   (today only the chase can be cut, the owner can still edit `overs` before
   the match), and a "no result" when too few overs are possible.
+
+### Step 5: partnerships and charts (built)
+- Ball: optional `shotZone` (1 to 8, clockwise from straight down the ground,
+  seen from behind the keeper; names in `ShotZones` are for a right hander).
+  The scorer is asked after each scoring shot off the bat and can skip; the
+  target icon in the scoring screen turns the question off on that phone.
+- Engine: `InningsCharts.fromBalls` builds partnerships (stand per pair,
+  ended by a wicket or retirement), runs and wickets per over (Manhattan,
+  worm) and bat runs by zone per batter (wagon wheel), for every innings
+  including super overs. `MatchState.balls` keeps the replayed balls.
+- Match document: each `scorecard.innings[]` gets `overRuns`, `overWickets`,
+  `partnerships` and, once a zone is picked, `wagon` (`[{name, zones}]`,
+  because Firestore can't store a list in a list); `live.partnership` is the
+  current stand. About 4 to 5 KB more on a 20-over match; no new reads.
+- Follow-ups: batting hand on player profiles (mirror the wagon wheel labels
+  for left handers), zone for no-ball runs off the bat, a per-batter filter
+  on the web wagon wheel, and charts in the PDF export (Step 9).
 
 ### Steps 14 to 17: Local Cricket Finder (Module 1)
 - Firestore has no distance query. Store a geohash and query a few ranges, then

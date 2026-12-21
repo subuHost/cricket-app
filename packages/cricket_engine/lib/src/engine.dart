@@ -212,6 +212,10 @@ class MatchState {
   int lastSeq = 0;
   MatchResult? result;
 
+  /// The balls this state was replayed from, in order (for charts and
+  /// partnerships, see `InningsCharts`).
+  List<Ball> balls = const [];
+
   InningsState? get current => innings.isEmpty ? null : innings.last;
 
   /// Runs the side batting in innings [index] must reach to win, or null
@@ -295,6 +299,7 @@ class ScoringEngine {
   }) {
     final state = MatchState(config);
     final sorted = [...balls]..sort((a, b) => a.seq.compareTo(b.seq));
+    state.balls = List.unmodifiable(sorted);
 
     _startInnings(state);
 
