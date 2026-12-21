@@ -9,6 +9,7 @@ import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/matches/presentation/ball_history_page.dart';
+import 'package:cricket_app/features/matches/presentation/revised_target_dialog.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 
 /// The ball-by-ball scoring screen.
@@ -95,6 +96,12 @@ class _ScoringPageState extends State<ScoringPage> {
       appBar: AppBar(
         title: Text(m.title),
         actions: [
+          if (_canRevise(m, state))
+            IconButton(
+              tooltip: tr('Revised target'),
+              icon: const Icon(Icons.cloud),
+              onPressed: () => _reviseTarget(m, state),
+            ),
           IconButton(
             tooltip: tr('Edit balls'),
             icon: const Icon(Icons.history),
@@ -201,39 +208,56 @@ class _ScoringPageState extends State<ScoringPage> {
             icon: const Icon(Icons.flag),
             label: Text(tr('Finish match')),
           ),
+          if (state.canStartSuperOver) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => _startNextInnings(m, state),
+              icon: const Icon(Icons.bolt),
+              label: Text(
+                state.superOvers == 0
+                    ? tr('Play a super over')
+                    : tr('Play another super over'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr(
+                'One over each, 2 wickets. The side that batted second bats first.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+          ],
         ],
       );
     }
-    if (state.awaitingSecondInnings) {
+    if (state.awaitingNextInnings) {
+      final superOver = MatchSnapshot.inningsLabel(inn.index);
+      final nextOvers = m.config.oversFor(inn.index + 1);
       return _Centered(
         children: [
+          if (superOver.isNotEmpty)
+            Text(tr(superOver), style: Theme.of(context).textTheme.titleMedium),
           Text(
-            '${tr('Target')}: ${inn.runs + 1}',
+            '${tr('Target')}: ${state.nextTarget}',
             style: Theme.of(context).textTheme.titleLarge,
           ),
+          if (inn.index == 0 && m.config.isRevised)
+            Text('${tr('Revised')}: $nextOvers ${tr('overs')}'),
           const SizedBox(height: 16),
+          if (inn.index == 0) ...[
+            OutlinedButton.icon(
+              onPressed: () => _reviseTarget(m, state),
+              icon: const Icon(Icons.cloud),
+              label: Text(tr('Revised target')),
+            ),
+            const SizedBox(height: 8),
+          ],
           FilledButton(
-            onPressed: () {
-              _clearPending();
-              final next = MatchScoring.stateFor(
-                m..secondInningsStarted = true,
-                _balls,
-              );
-              final matches = context.read(matchRepositoryProvider);
-              matches
-                  .updateMatchFields(m.id, {'secondInningsStarted': true})
-                  .then(
-                    (_) => matches.refreshSnapshot(
-                      m.id,
-                      MatchScoring.snapshotFor(m, next),
-                    ),
-                  )
-                  .catchError((Object e) {
-                    if (mounted) showMessage(context, e.toString());
-                  });
-              setState(() {});
-            },
-            child: Text(tr('Start 2nd innings')),
+            onPressed: () => _startNextInnings(m, state),
+            child: Text(
+              inn.index == 0 ? tr('Start 2nd innings') : tr('Start the chase'),
+            ),
           ),
         ],
       );
@@ -330,6 +354,58 @@ class _ScoringPageState extends State<ScoringPage> {
 
   bool _forceBowlerChange = false;
   String? _overrideBowler;
+
+  /// Opens the next innings: the 2nd innings, a super over, or the second
+  /// half of a super over.
+  void _startNextInnings(CricketMatch m, MatchState state) {
+    _clearPending();
+    m
+      ..inningsStarted = state.innings.length + 1
+      ..secondInningsStarted = true;
+    final next = MatchScoring.stateFor(m, _balls);
+    context
+        .read(matchRepositoryProvider)
+        .startNextInnings(m, MatchScoring.snapshotFor(m, next))
+        .catchError((Object e) {
+          if (mounted) showMessage(context, e.toString());
+        });
+    setState(() {});
+  }
+
+  /// A target can be revised from the innings break until the chase ends.
+  bool _canRevise(CricketMatch m, MatchState state) =>
+      m.activeScorerUid == _uid &&
+      m.status == MatchStatus.live &&
+      !state.isComplete &&
+      state.innings[0].isComplete &&
+      state.innings.length <= 2;
+
+  Future<void> _reviseTarget(CricketMatch m, MatchState state) async {
+    final choice = await showDialog<RevisedTargetChoice>(
+      context: context,
+      builder: (_) => RevisedTargetDialog(match: m, state: state),
+    );
+    if (choice == null || !mounted) return;
+    // Full overs and the normal target is no revision at all.
+    final plain =
+        choice.overs == null && choice.target == state.innings[0].runs + 1;
+    m
+      ..revisedOvers = plain ? null : choice.overs
+      ..revisedTarget = plain ? null : choice.target;
+    final next = MatchScoring.stateFor(m, _balls);
+    setState(() {});
+    context
+        .read(matchRepositoryProvider)
+        .setRevisedTarget(
+          m,
+          overs: m.revisedOvers,
+          target: m.revisedTarget,
+          snapshot: MatchScoring.snapshotFor(m, next),
+        )
+        .catchError((Object e) {
+          if (mounted) showMessage(context, e.toString());
+        });
+  }
 
   void _record(
     CricketMatch m,
@@ -613,11 +689,23 @@ class _ScoreHeader extends StatelessWidget {
               Text('${inn.runs}/${inn.wickets}', style: text.displaySmall),
               const SizedBox(width: 12),
               Text(
-                '(${oversText(inn.legalBalls, match.ballsPerOver)}/${match.overs})',
+                '(${oversText(inn.legalBalls, match.ballsPerOver)}/${state.currentOvers})',
                 style: text.titleMedium,
               ),
+              if (MatchSnapshot.inningsLabel(inn.index).isNotEmpty) ...[
+                const SizedBox(width: 12),
+                Chip(
+                  label: Text(tr(MatchSnapshot.inningsLabel(inn.index))),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ],
           ),
+          if (inn.index == 1 && state.config.isRevised)
+            Text(
+              '${tr('Revised target')}: ${state.target} '
+              '(${state.currentOvers} ${tr('overs')})',
+            ),
           if (need != null && !state.isComplete)
             Text(
               '${tr('Need')} $need from ${state.ballsRemaining} balls · RRR ${state.requiredRunRate?.toStringAsFixed(2) ?? '-'}',

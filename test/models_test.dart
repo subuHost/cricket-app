@@ -75,6 +75,94 @@ void main() {
     });
   });
 
+  group('super over and revised target', () {
+    CricketMatch tied({int started = 2}) => CricketMatch(
+      id: 'm',
+      code: '1',
+      ownerId: 'o',
+      teamA: const TeamRef(id: 'A', name: 'A', shortName: 'A'),
+      teamB: const TeamRef(id: 'B', name: 'B', shortName: 'B'),
+      overs: 1,
+      playersPerSide: 3,
+      battingFirstTeamId: 'A',
+      inningsStarted: started,
+    );
+    List<Ball> overOf(int innings, int firstSeq, String side) => [
+      for (var i = 0; i < 6; i++)
+        Ball(
+          seq: firstSeq + i,
+          innings: innings,
+          strikerId: '${side}1',
+          nonStrikerId: '${side}2',
+          bowlerId: 'x',
+          batRuns: 1,
+        ),
+    ];
+
+    test('old documents without inningsStarted read as 1 or 2', () {
+      expect(tied(started: 1).inningsStarted, 1);
+      final old = CricketMatch(
+        id: 'm',
+        code: '1',
+        ownerId: 'o',
+        teamA: const TeamRef(id: 'A', name: 'A', shortName: 'A'),
+        teamB: const TeamRef(id: 'B', name: 'B', shortName: 'B'),
+        secondInningsStarted: true,
+      );
+      expect(old.inningsStarted, 2);
+      expect(old.toMap()['inningsStarted'], 2);
+    });
+
+    test('the revision reaches the engine config', () {
+      final m = tied()
+        ..revisedOvers = 1
+        ..revisedTarget = 9;
+      expect(m.config.revisedTarget, 9);
+      expect(m.toMap()['revisedTarget'], 9);
+    });
+
+    test('undoing the first super-over ball keeps the super over open', () {
+      final m = tied(started: 3);
+      final balls = [
+        ...overOf(0, 1, 'a'),
+        ...overOf(1, 7, 'b'),
+        Ball(
+          seq: 13,
+          innings: 2,
+          strikerId: 'b1',
+          nonStrikerId: 'b2',
+          bowlerId: 'a1',
+          batRuns: 4,
+        ),
+      ];
+      final state = MatchScoring.afterRemoving(
+        m,
+        balls.last,
+        balls.sublist(0, 12),
+      );
+      expect(state.innings.length, 3);
+    });
+
+    test('undoing the last ball of a tied match drops the unstarted super '
+        'over', () {
+      final m = tied(started: 3);
+      final balls = [...overOf(0, 1, 'a'), ...overOf(1, 7, 'b')];
+      final state = MatchScoring.afterRemoving(
+        m,
+        balls.last,
+        balls.sublist(0, 11),
+      );
+      expect(state.innings.length, 2);
+      expect(state.isComplete, isFalse);
+    });
+
+    test('par target for a cut chase', () {
+      final m = tied();
+      final state = MatchScoring.stateFor(m, overOf(0, 1, 'a'));
+      expect(MatchScoring.parTarget(m, state, 1), 7);
+    });
+  });
+
   group('quick match', () {
     test('short names', () {
       expect(QuickMatch.shortName('Shivaji Nagar Strikers'), 'SNS');
