@@ -18,8 +18,15 @@ class TeamRepository {
   CollectionReference<Map<String, dynamic>> get _teams =>
       _db.collection('teams');
 
+  /// Teams the person owns or helps manage. Older teams have no `admins`
+  /// list, so the owner is matched on `ownerId` too.
   Stream<List<Team>> myTeams() => _teams
-      .where('ownerId', isEqualTo: _uid)
+      .where(
+        Filter.or(
+          Filter('ownerId', isEqualTo: _uid),
+          Filter('admins', arrayContains: _uid),
+        ),
+      )
       .limit(200)
       .snapshots()
       .map(
@@ -59,6 +66,8 @@ class TeamRepository {
     required String shortName,
     required String city,
     required int colorValue,
+    String locality = '',
+    String geohash5 = '',
   }) async {
     final doc = _teams.doc();
     final team = Team(
@@ -68,10 +77,20 @@ class TeamRepository {
       city: city.trim(),
       ownerId: _uid,
       colorValue: colorValue,
+      locality: locality,
+      geohash5: geohash5,
     );
     await doc.set(team.toMap());
     return team;
   }
+
+  /// Only the owner can change admins (checked by the security rules).
+  Future<void> setAdmin(Team team, String uid, {required bool admin}) =>
+      _teams.doc(team.id).update({
+        'admins': admin
+            ? FieldValue.arrayUnion([team.ownerId, uid])
+            : FieldValue.arrayRemove([uid]),
+      });
 
   Future<void> saveTeam(Team team) =>
       _teams.doc(team.id).set(team.toMap(), SetOptions(merge: true));

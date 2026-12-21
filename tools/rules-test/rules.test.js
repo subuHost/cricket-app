@@ -1,5 +1,6 @@
 // Security rules tests. Run with: cd tools/rules-test && npm install && npm test
 // (needs Java for the Firestore emulator).
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, test } from "node:test";
 import {
@@ -8,8 +9,8 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, where,
-  writeBatch, increment,
+  collection, deleteDoc, doc, getDoc, getDocs, limit, or, query, setDoc,
+  updateDoc, where, writeBatch, increment,
 } from "firebase/firestore";
 
 let env;
@@ -205,5 +206,111 @@ describe("logos", () => {
     await assertSucceeds(getDoc(doc(db(null), "logos", "l1")));
     await assertFails(setDoc(doc(db(OWNER), "logos", "l2"), { data: "x".repeat(230000), ownerId: OWNER }));
     await assertFails(setDoc(doc(db(STRANGER), "logos", "l1"), { data: "AAAA", ownerId: STRANGER }));
+  });
+});
+
+describe("finder profile fields (step 14)", () => {
+  test("a player saves area, skill, age group and formats", async () => {
+    await seed((s) => setDoc(doc(s, "players", OWNER), { name: "Me", createdBy: OWNER }));
+    const ref = doc(db(OWNER), "players", OWNER);
+    await assertSucceeds(updateDoc(ref, {
+      locality: "Kothrud", geohash5: "te7u3", skill: "intermediate",
+      ageGroup: "adult", formats: ["tennisBall", "t20"], discoverable: true,
+    }));
+    await assertSucceeds(updateDoc(ref, { geohash5: "", locality: "" }));
+  });
+
+  test("players store only a coarse 5-character area code", async () => {
+    await seed((s) => setDoc(doc(s, "players", OWNER), { name: "Me", createdBy: OWNER }));
+    const ref = doc(db(OWNER), "players", OWNER);
+    await assertFails(updateDoc(ref, { geohash5: "te7u3m2k" }), "too precise");
+    await assertFails(updateDoc(ref, { geohash5: "TE7U3" }));
+    await assertFails(updateDoc(ref, { skill: "legend" }));
+    await assertFails(updateDoc(ref, { ageGroup: "baby" }));
+    await assertFails(updateDoc(ref, { formats: "t20" }));
+  });
+
+  test("under-18 players can never be in player search", async () => {
+    await seed((s) => setDoc(doc(s, "players", OWNER), { name: "Me", createdBy: OWNER }));
+    const ref = doc(db(OWNER), "players", OWNER);
+    for (const ageGroup of ["under14", "under16", "under18"]) {
+      await assertFails(updateDoc(ref, { ageGroup, discoverable: true }), ageGroup);
+      await assertSucceeds(updateDoc(ref, { ageGroup, discoverable: false }));
+    }
+    await assertFails(updateDoc(ref, { discoverable: true }), "no age group");
+    // A minor stays out of search even if search was on before.
+    await seed((s) => setDoc(doc(s, "players", OWNER), { name: "Me", createdBy: OWNER, ageGroup: "adult", discoverable: true }));
+    await assertFails(updateDoc(ref, { ageGroup: "under16" }));
+  });
+
+  test("a captain can't put a player they added into search", async () => {
+    await assertFails(setDoc(doc(db(OWNER), "players", "p1"), { name: "X", createdBy: OWNER, ageGroup: "adult", discoverable: true }));
+    await assertSucceeds(setDoc(doc(db(OWNER), "players", "p1"), { name: "X", createdBy: OWNER, ageGroup: "adult", discoverable: false }));
+    await assertFails(updateDoc(doc(db(OWNER), "players", "p1"), { discoverable: true }));
+    // What the app writes for a new player with nothing chosen yet.
+    await assertSucceeds(setDoc(doc(db(OWNER), "players", "p2"), {
+      name: "Y", createdBy: OWNER, locality: "", geohash5: "", skill: null,
+      ageGroup: null, formats: [], discoverable: false,
+    }));
+  });
+
+  test("the scorer can still add stats to a player in search", async () => {
+    await seed(async (s) => {
+      await seedPlayers(s);
+      await setDoc(doc(s, "players", "a0"), { name: "a0", createdBy: "a0", ageGroup: "adult", discoverable: true });
+      await setDoc(doc(s, "matches", "m1"), liveMatch());
+    });
+    const me = db(SCORER);
+    const b = writeBatch(me);
+    b.set(doc(me, "players", "a0"), { stats: { lastMatchId: "m1", runs: increment(10) } }, { merge: true });
+    b.update(doc(me, "matches", "m1"), { status: "completed", statsApplied: true });
+    await assertSucceeds(b.commit());
+  });
+});
+
+describe("team admins (step 14)", () => {
+  const ADMIN = "admin";
+  const team = (extra = {}) => ({ name: "Tigers", ownerId: OWNER, playerIds: [], ...extra });
+
+  test("old teams without admins still work for their owner", async () => {
+    await seed((s) => setDoc(doc(s, "teams", "t1"), team()));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "teams", "t1"), { name: "Tigers XI" }));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "teams", "t1"), { admins: [OWNER], recruiting: true, locality: "Baner", geohash5: "te7u9" }));
+    await assertFails(updateDoc(doc(db(STRANGER), "teams", "t1"), { name: "Mine" }));
+  });
+
+  test("a new team lists its owner as admin", async () => {
+    await assertSucceeds(setDoc(doc(db(OWNER), "teams", "t1"), team({ admins: [OWNER] })));
+    await assertFails(setDoc(doc(db(OWNER), "teams", "t2"), team({ admins: [STRANGER] })), "owner missing");
+    await assertFails(setDoc(doc(db(OWNER), "teams", "t3"), team({ admins: [OWNER], geohash5: "te7u3m2k" })));
+    await assertFails(setDoc(doc(db(OWNER), "teams", "t4"), team({ admins: [OWNER], recruiting: "yes" })));
+  });
+
+  test("an admin manages the squad but not admins, owner or deletion", async () => {
+    await seed((s) => setDoc(doc(s, "teams", "t1"), team({ admins: [OWNER, ADMIN] })));
+    const ref = doc(db(ADMIN), "teams", "t1");
+    await assertSucceeds(updateDoc(ref, { playerIds: ["p1"], captainId: "p1", recruiting: true }));
+    await assertFails(updateDoc(ref, { admins: [OWNER, ADMIN, STRANGER] }));
+    await assertFails(updateDoc(ref, { ownerId: ADMIN }));
+    await assertFails(deleteDoc(ref));
+  });
+
+  test("only the owner adds and removes admins, and stays one", async () => {
+    await seed((s) => setDoc(doc(s, "teams", "t1"), team({ admins: [OWNER] })));
+    const ref = doc(db(OWNER), "teams", "t1");
+    await assertSucceeds(updateDoc(ref, { admins: [OWNER, ADMIN] }));
+    await assertSucceeds(updateDoc(ref, { admins: [OWNER] }));
+    await assertFails(updateDoc(ref, { admins: [ADMIN] }), "owner removed");
+    await assertFails(updateDoc(ref, { admins: Array.from({ length: 11 }, (_, i) => `u${i}`).concat(OWNER) }));
+  });
+
+  test("my teams: owned or admin of", async () => {
+    await seed(async (s) => {
+      await setDoc(doc(s, "teams", "t1"), team());
+      await setDoc(doc(s, "teams", "t2"), team({ ownerId: STRANGER, admins: [STRANGER, OWNER] }));
+    });
+    const q = query(collection(db(OWNER), "teams"), or(where("ownerId", "==", OWNER), where("admins", "array-contains", OWNER)), limit(200));
+    const snap = await assertSucceeds(getDocs(q));
+    assert.equal(snap.size, 2);
   });
 });

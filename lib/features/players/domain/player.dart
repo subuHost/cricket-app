@@ -8,6 +8,27 @@ import 'package:cricket_app/core/data/firestore_read.dart';
 
 enum PlayingRole { batter, bowler, allRounder, wicketKeeper }
 
+/// How good a player says they are, for matching with similar sides.
+enum SkillLevel { beginner, intermediate, advanced }
+
+/// Public profiles show an age group, never a birth date.
+enum AgeGroup {
+  under14,
+  under16,
+  under18,
+  adult,
+  over40;
+
+  /// Under-18 players never appear in player search.
+  bool get isMinor => index <= AgeGroup.under18.index;
+}
+
+/// Kinds of cricket a player or team plays. Stored by name.
+enum CricketFormat { tennisBall, leatherBall, boxCricket, t10, t20, longer }
+
+T? _enumByName<T extends Enum>(List<T> values, Object? name) =>
+    name is String ? values.asNameMap()[name] : null;
+
 class PlayerStats {
   int matches = 0;
   int innings = 0;
@@ -65,8 +86,15 @@ class Player {
     this.bowlingStyle = '',
     this.userId,
     this.createdBy = '',
+    this.locality = '',
+    this.geohash5 = '',
+    this.skill,
+    this.ageGroup,
+    List<CricketFormat>? formats,
+    this.discoverable = false,
     PlayerStats? stats,
-  }) : stats = stats ?? PlayerStats();
+  }) : formats = formats ?? [],
+       stats = stats ?? PlayerStats();
 
   final String id;
   String name;
@@ -76,7 +104,26 @@ class Player {
   String bowlingStyle;
   String? userId;
   String createdBy;
+
+  // Local cricket finder (Step 14). Added in Step 14; older profiles have none.
+
+  /// Area name, for example "Kothrud".
+  String locality;
+
+  /// 5-character geohash of the area (about 5 km), never an exact position.
+  String geohash5;
+  SkillLevel? skill;
+  AgeGroup? ageGroup;
+  final List<CricketFormat> formats;
+
+  /// The player chose to appear in player search. Only the person can turn
+  /// it on for themselves, and never when under 18 (also checked by rules).
+  bool discoverable;
+
   final PlayerStats stats;
+
+  /// Whether this player may be shown in player search.
+  bool get searchable => discoverable && ageGroup != null && !ageGroup!.isMinor;
 
   Map<String, dynamic> toMap() => {
     'name': name,
@@ -87,12 +134,26 @@ class Player {
     'bowlingStyle': bowlingStyle,
     'userId': userId,
     'createdBy': createdBy,
+    ...finderMap(),
   };
 
-  static Player fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final m = doc.data() ?? {};
+  /// The finder fields, also saved on their own by the profile screen.
+  Map<String, dynamic> finderMap() => {
+    'locality': locality,
+    'geohash5': geohash5,
+    'skill': skill?.name,
+    'ageGroup': ageGroup?.name,
+    'formats': [for (final f in formats) f.name],
+    // Never stored as true unless allowed, so search can trust it.
+    'discoverable': searchable,
+  };
+
+  static Player fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) =>
+      fromMap(doc.id, doc.data() ?? {});
+
+  static Player fromMap(String id, Map<String, dynamic> m) {
     return Player(
-      id: doc.id,
+      id: id,
       name: m['name'] as String? ?? '',
       city: m['city'] as String? ?? '',
       role: PlayingRole.values.asNameMap()[m['role']] ?? PlayingRole.batter,
@@ -100,6 +161,15 @@ class Player {
       bowlingStyle: m['bowlingStyle'] as String? ?? '',
       userId: m['userId'] as String?,
       createdBy: m['createdBy'] as String? ?? '',
+      locality: m['locality'] as String? ?? '',
+      geohash5: m['geohash5'] as String? ?? '',
+      skill: _enumByName(SkillLevel.values, m['skill']),
+      ageGroup: _enumByName(AgeGroup.values, m['ageGroup']),
+      formats: [
+        for (final f in readStrings(m['formats']))
+          ?_enumByName(CricketFormat.values, f),
+      ],
+      discoverable: m['discoverable'] == true,
       stats: PlayerStats.fromMap(readMap(m['stats'])),
     );
   }

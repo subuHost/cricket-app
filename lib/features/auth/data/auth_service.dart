@@ -156,6 +156,7 @@ class AuthService extends ChangeNotifier {
     required String role,
     required String battingStyle,
     required String bowlingStyle,
+    Map<String, dynamic> finder = const {},
   }) async {
     final id = uid!;
     final batch = _db.batch();
@@ -178,6 +179,8 @@ class AuthService extends ChangeNotifier {
       'bowlingStyle': bowlingStyle,
       'userId': id,
       'createdBy': id,
+      // Area, skill, age group, formats and search opt-in (Step 14).
+      ...finder,
     }, SetOptions(merge: true));
     // Lets captains find this player by exact phone number.
     final number = PlayerRepository.normalisePhone(phone);

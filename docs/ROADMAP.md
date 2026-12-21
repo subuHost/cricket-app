@@ -29,7 +29,7 @@ merges, its PR updates the status here.
 | 11 | UI/UX theme and polish | To do | `feat/ui-theme` | Steps 3 to 10 |
 | 12 | Built-in live streaming (Mux) alongside YouTube | Later | `feat/live-streaming` | Blaze, Mux account |
 | 13 | Play Store public release | Later | `chore/release-*` | Real AdMob ids, contact email, dev/prod split |
-| 14 | Profile and team foundations: locality, coarse location, skill, age group, formats, search opt-in; team `admins` | To do | `feat/step-14-profile-fields` | |
+| 14 | Profile and team foundations: locality, coarse location, skill, age group, formats, search opt-in; team `admins` | In review | `claude/project-thread-a82cln` | |
 | 15 | Availability and posts: weekly availability, "need players" and "looking for a team" posts | To do | `feat/step-15-availability` | 14 |
 | 16 | Nearby search: players, teams, tournaments, grounds within X km; grounds directory; Report button | To do | `feat/step-16-nearby` | 14, 15 |
 | 17 | Requests: join a team, challenge a team (accepted challenge creates the match) | To do | `feat/step-17-requests` | 15; push alerts after Step 2 |
@@ -93,6 +93,25 @@ Build order:
   "revised target". Follow-ups: reducing overs during the **first** innings
   (today only the chase can be cut, the owner can still edit `overs` before
   the match), and a "no result" when too few overs are possible.
+
+### Step 14: profile and team foundations (built)
+- Player fields `locality`, `geohash5`, `skill` (beginner, intermediate,
+  advanced), `ageGroup` (under14, under16, under18, adult, over40), `formats`
+  (tennisBall, leatherBall, boxCricket, t10, t20, longer), `discoverable`.
+  Rules: `geohash5` is empty or exactly 5 characters; `discoverable` can only
+  be true on your own profile with age group adult or over40. Search in
+  Step 16 should query `discoverable == true`. No birth date is asked.
+- Team fields `admins` (owner always included, at most 10), `recruiting`,
+  `locality`, `geohash5`. Admins edit the squad and settings; only the owner
+  changes admins or deletes. Teams without `admins` (older versions) still
+  work through `ownerId`, and the owner's next save adds the list.
+- "My teams" uses an OR query (`ownerId ==` or `admins array-contains`), so
+  admins see the team too. No composite index needed.
+- Areas: `lib/core/location/localities.dart` (Pune list with rough centres),
+  `geohash.dart`, and `LocationService` (`geolocator`, approximate location
+  permission only).
+- Follow-ups: an admin can't yet add players by an "invite" (only owners
+  pick admins from squad players who have an account); Marathi area names.
 
 ### Steps 14 to 17: Local Cricket Finder (Module 1)
 - Firestore has no distance query. Store a geohash and query a few ranges, then

@@ -6,6 +6,14 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Profile and team foundations for the local cricket finder (Step 14):
+  players can set their area (picked from a list of Pune areas or from the
+  phone's approximate location), skill level, age group and the kinds of
+  cricket they play, and choose to appear in player search. Only a 5 km area
+  code is saved, never an exact location, and under-18 players can never be
+  shown in search (enforced by the security rules). Teams get an area, a
+  "looking for players" switch and team admins: the owner can let other
+  players with an account manage the squad.
 - Super over: when a match is tied the scorer can play a super over (one over
   and two wickets each, the side that batted second bats first), and another
   one if the super over is tied too. Super overs are shown on the scorecard

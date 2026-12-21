@@ -287,3 +287,26 @@ class _BannerAdBoxState extends State<BannerAdBox> {
     );
   }
 }
+
+String skillLabel(SkillLevel s) => switch (s) {
+  SkillLevel.beginner => tr('Beginner'),
+  SkillLevel.intermediate => tr('Intermediate'),
+  SkillLevel.advanced => tr('Advanced'),
+};
+
+String ageGroupLabel(AgeGroup a) => switch (a) {
+  AgeGroup.under14 => tr('Under 14'),
+  AgeGroup.under16 => tr('Under 16'),
+  AgeGroup.under18 => tr('Under 18'),
+  AgeGroup.adult => tr('18 to 40'),
+  AgeGroup.over40 => tr('Over 40'),
+};
+
+String formatLabel(CricketFormat f) => switch (f) {
+  CricketFormat.tennisBall => tr('Tennis ball'),
+  CricketFormat.leatherBall => tr('Leather ball'),
+  CricketFormat.boxCricket => tr('Box cricket'),
+  CricketFormat.t10 => 'T10',
+  CricketFormat.t20 => 'T20',
+  CricketFormat.longer => tr('Longer matches'),
+};
