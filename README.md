@@ -1,5 +1,8 @@
 # Cricket App
 
+> Contributing: see [docs/WORKFLOW.md](docs/WORKFLOW.md) (branches, commits, pull requests),
+> [docs/ROADMAP.md](docs/ROADMAP.md) (what's next) and [CHANGELOG.md](CHANGELOG.md).
+
 A local cricket app for Maharashtra: ball-by-ball scoring, tournaments, player stats, a public live scorecard, and YouTube live streaming with a live score bar. English and Hindi.
 
 **First time? Follow [SETUP.md](SETUP.md)** to connect your own Firebase project and YouTube.
