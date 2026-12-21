@@ -6,6 +6,13 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Partnerships: every stand with both batters' runs and balls in the
+  scorecard (app and web), and the current partnership on the live card.
+- Charts on the match page and the web scorecard: Manhattan (runs and wickets
+  in each over), worm (both teams' totals over by over) and wagon wheel (runs
+  by part of the ground, per batter in the app).
+- Wagon wheel input: after a scoring shot the scorer taps where it went, or
+  skips. It can be turned off on the scoring screen for faster scoring.
 - Super over: when a match is tied the scorer can play a super over (one over
   and two wickets each, the side that batted second bats first), and another
   one if the super over is tied too. Super overs are shown on the scorecard
