@@ -8,6 +8,7 @@ import 'package:cricket_app/app/router.dart';
 
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
+import 'package:cricket_app/features/finder/presentation/finder_page.dart';
 import 'package:cricket_app/features/matches/presentation/matches_page.dart';
 import 'package:cricket_app/features/players/presentation/profile_page.dart';
 import 'package:cricket_app/features/teams/presentation/teams_page.dart';
@@ -203,6 +204,7 @@ class _HomePageState extends State<HomePage> {
     const pages = [
       MatchesPage(),
       TournamentsPage(),
+      FinderPage(),
       TeamsPage(),
       ProfilePage(),
     ];
@@ -219,6 +221,10 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: const Icon(Icons.emoji_events),
             label: tr('Tournaments'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.person_search),
+            label: tr('Find'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.groups),

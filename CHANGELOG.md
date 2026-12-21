@@ -46,6 +46,17 @@ versions follow `pubspec.yaml`.
   shown in search (enforced by the security rules). Teams get an area, a
   "looking for players" switch and team admins: the owner can let other
   players with an account manage the squad.
+- Availability and posts for the local cricket finder (Step 15): players
+  tick when they are usually free in a week (morning, afternoon, evening or
+  night on each day), shown on their profile. A new Find tab lists "need
+  players" posts (a team admin asks for 1 to 11 players for a match day) and
+  "looking for a team" posts (a player says when they are free), soonest
+  first. People answer with a reply that only the post's author and the
+  team's admins can read; the author accepts or declines with a short
+  message such as where to meet. Phone numbers are blocked in posts and
+  replies, posts disappear after their day or when closed, and under-18
+  players can't post or answer "need players" (enforced by the security
+  rules). Deleting an account also deletes its posts and replies.
 - Super over: when a match is tied the scorer can play a super over (one over
   and two wickets each, the side that batted second bats first), and another
   one if the super over is tied too. Super overs are shown on the scorecard

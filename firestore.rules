@@ -83,6 +83,8 @@ service cloud.firestore {
           && d.get('skill', null) in [null, 'beginner', 'intermediate', 'advanced']
           && d.get('ageGroup', null) in [null, 'under14', 'under16', 'under18', 'adult', 'over40']
           && d.get('formats', []) is list && d.get('formats', []).size() <= 6
+          // Weekly availability (Step 15): keys like 'sat_morning', 7 days x 4.
+          && d.get('availability', []) is list && d.get('availability', []).size() <= 28
           && (d.get('discoverable', false) == false
             || (d.discoverable == true && playerId == me()
               && d.get('ageGroup', null) in ['adult', 'over40']));
@@ -122,6 +124,106 @@ service cloud.firestore {
         && (!changed().hasAny(['admins']) || resource.data.ownerId == me())
         && validTeam();
       allow delete: if signedIn() && resource.data.ownerId == me();
+    }
+
+    // Finder posts (Step 15): a team that needs players for a match, or a
+    // player looking for a team. People answer with a reply, never a phone
+    // number. Posts show until `expiresAt` (end of the match day, at most
+    // about a month ahead); closing a post moves it to now.
+    function noPhoneIn(text) {
+      return !text.replace('[ ()+.-]', '').matches('.*[0-9]{10}.*');
+    }
+    // Under-18s stay out of the finder, like player search: only adults
+    // post "looking for a team" or answer "need players".
+    function adultPlayer() {
+      return get(/databases/$(database)/documents/players/$(me())).data.get('ageGroup', null) in ['adult', 'over40'];
+    }
+    function adminOfTeam(teamId) {
+      let t = get(/databases/$(database)/documents/teams/$(teamId)).data;
+      return t.ownerId == me() || me() in t.get('admins', []);
+    }
+
+    match /posts/{postId} {
+      function validPost() {
+        let d = incoming();
+        return d.keys().hasOnly(['type', 'authorId', 'authorName', 'teamId', 'teamName',
+            'locality', 'geohash5', 'date', 'slot', 'format', 'skill', 'playersNeeded',
+            'note', 'closed', 'expiresAt', 'createdAt'])
+          && d.authorName is string && d.authorName.size() <= 60
+          && d.get('teamName', '') is string && d.get('teamName', '').size() <= 60
+          && validArea(d)
+          && d.date is timestamp
+          && d.slot in ['morning', 'afternoon', 'evening', 'night']
+          && d.get('format', null) in [null, 'tennisBall', 'leatherBall', 'boxCricket', 't10', 't20', 'longer']
+          && d.get('skill', null) in [null, 'beginner', 'intermediate', 'advanced']
+          && d.note is string && d.note.size() <= 300 && noPhoneIn(d.note)
+          && d.closed is bool
+          && d.expiresAt is timestamp
+          && d.expiresAt <= request.time + duration.value(32, 'd')
+          && ((d.type == 'needPlayers' && d.teamId is string
+                && d.playersNeeded is int && d.playersNeeded >= 1 && d.playersNeeded <= 11)
+            || (d.type == 'lookingForTeam' && d.get('teamId', null) == null));
+      }
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 50;
+      allow create: if signedIn()
+        && incoming().authorId == me()
+        && incoming().closed == false
+        && incoming().expiresAt > request.time
+        && incoming().createdAt == request.time
+        && validPost()
+        && ((incoming().type == 'needPlayers' && adminOfTeam(incoming().teamId))
+          || (incoming().type == 'lookingForTeam' && adultPlayer()));
+      allow update: if signedIn() && resource.data.authorId == me()
+        && !changed().hasAny(['authorId', 'type', 'teamId', 'createdAt'])
+        && validPost();
+      allow delete: if signedIn() && resource.data.authorId == me();
+
+      // One reply per person (the id is their uid). Only they, the post's
+      // author and the team's admins can read it.
+      match /replies/{uid} {
+        function post() { return get(/databases/$(database)/documents/posts/$(postId)).data; }
+        function isAuthor() { return post().authorId == me(); }
+        function isTeamAdmin() {
+          return post().get('teamId', null) != null && adminOfTeam(post().teamId);
+        }
+        // What the person replying writes. A changed reply waits for an
+        // answer again.
+        function validReply() {
+          let d = incoming();
+          let p = post();
+          return d.keys().hasOnly(['uid', 'postId', 'name', 'message', 'teamId', 'teamName',
+              'status', 'answer', 'postType', 'postTitle', 'postDate', 'createdAt'])
+            && d.uid == uid && d.postId == postId
+            && d.name is string && d.name.size() <= 60
+            && d.message is string && d.message.size() <= 300 && noPhoneIn(d.message)
+            && d.get('teamName', '') is string && d.get('teamName', '').size() <= 60
+            && d.status == 'sent' && d.answer == ''
+            && d.postType == p.type && d.postTitle is string && d.postTitle.size() <= 60
+            && d.postDate is timestamp
+            && d.createdAt == request.time
+            && p.authorId != me() && p.closed == false && p.expiresAt > request.time
+            && ((p.type == 'needPlayers' && d.get('teamId', null) == null && adultPlayer())
+              || (p.type == 'lookingForTeam'
+                && (d.get('teamId', null) == null || adminOfTeam(d.teamId))));
+        }
+        allow get: if signedIn() && (uid == me() || isAuthor() || isTeamAdmin());
+        allow list: if signedIn() && (isAuthor() || isTeamAdmin());
+        allow create: if signedIn() && uid == me() && validReply();
+        allow update: if signedIn() && (
+          (uid == me() && validReply()) ||
+          ((isAuthor() || isTeamAdmin()) && onlyChanges(['status', 'answer'])
+            && incoming().status in ['sent', 'accepted', 'declined']
+            && incoming().answer is string && incoming().answer.size() <= 300
+            && noPhoneIn(incoming().answer))
+        );
+        allow delete: if signedIn() && (uid == me() || isAuthor());
+      }
+    }
+
+    // "My replies": a person lists their own replies across all posts.
+    match /{path=**}/replies/{replyId} {
+      allow list: if signedIn() && resource.data.uid == me() && request.query.limit <= 30;
     }
 
     match /tournaments/{tournamentId} {

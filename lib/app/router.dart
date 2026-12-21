@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:cricket_app/app/app.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
+import 'package:cricket_app/features/finder/presentation/post_page.dart';
 import 'package:cricket_app/features/matches/presentation/match_page.dart';
 import 'package:cricket_app/features/tournaments/presentation/tournaments_page.dart';
 
@@ -11,6 +12,7 @@ abstract final class AppRoutes {
   static const home = '/';
   static String match(String id) => '/m/$id';
   static String tournament(String id) => '/t/$id';
+  static String post(String id) => '/p/$id';
 }
 
 /// A link that arrived before the person was signed in. The home screen
@@ -19,7 +21,8 @@ final pendingLink = ValueNotifier<String?>(null);
 
 /// Builds the app's router.
 ///
-/// Links such as `cricketapp://open/m/<matchId>` open a match directly. If the
+/// Links such as `cricketapp://open/m/<matchId>` open a match directly
+/// (`/t/<id>` a tournament, `/p/<id>` a finder post). If the
 /// person is not signed in yet, the link is kept and opened after sign-in.
 GoRouter buildRouter({AuthService? auth}) {
   final authService = auth ?? AuthService.instance;
@@ -58,6 +61,11 @@ GoRouter buildRouter({AuthService? auth}) {
         path: '/t/:id',
         builder: (context, state) =>
             TournamentPage(tournamentId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/p/:id',
+        builder: (context, state) =>
+            PostPage(postId: state.pathParameters['id']!),
       ),
     ],
     errorBuilder: (context, state) => const AuthGate(),

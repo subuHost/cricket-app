@@ -9,8 +9,9 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, or, query,
-  serverTimestamp, setDoc, updateDoc, where, writeBatch, increment,
+  arrayUnion, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, limit,
+  or, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where,
+  writeBatch, increment,
 } from "firebase/firestore";
 
 let env;
@@ -391,5 +392,164 @@ describe("team admins (step 14)", () => {
     const q = query(collection(db(OWNER), "teams"), or(where("ownerId", "==", OWNER), where("admins", "array-contains", OWNER)), limit(200));
     const snap = await assertSucceeds(getDocs(q));
     assert.equal(snap.size, 2);
+  });
+});
+
+describe("weekly availability (step 15)", () => {
+  test("a player saves their free slots, at most 28", async () => {
+    await seed((s) => setDoc(doc(s, "players", OWNER), { name: "Me", createdBy: OWNER }));
+    const ref = doc(db(OWNER), "players", OWNER);
+    await assertSucceeds(updateDoc(ref, { availability: ["sat_morning", "sun_evening"] }));
+    await assertFails(updateDoc(ref, { availability: "sat_morning" }));
+    await assertFails(updateDoc(ref, { availability: Array.from({ length: 29 }, (_, i) => `x${i}`) }));
+  });
+});
+
+describe("finder posts (step 15)", () => {
+  const ADULT = "adult";
+  const KID = "kid";
+  const days = (n) => Timestamp.fromMillis(Date.now() + n * 86400000);
+
+  function needPlayers(extra = {}) {
+    return {
+      type: "needPlayers", authorId: OWNER, authorName: "Owner", teamId: "t1", teamName: "Tigers",
+      locality: "Baner", geohash5: "te7u9", date: days(2), slot: "morning", format: "tennisBall",
+      skill: null, playersNeeded: 2, note: "Ground near the school", closed: false,
+      expiresAt: days(3), createdAt: serverTimestamp(), ...extra,
+    };
+  }
+  function lookingForTeam(extra = {}) {
+    return needPlayers({ type: "lookingForTeam", authorId: ADULT, authorName: "Adult", teamId: null, teamName: "", playersNeeded: 0, ...extra });
+  }
+  function reply(uid, extra = {}) {
+    return {
+      uid, postId: "p1", name: uid, message: "I can play", teamId: null, teamName: "",
+      status: "sent", answer: "", postType: "needPlayers", postTitle: "Tigers",
+      postDate: days(2), createdAt: serverTimestamp(), ...extra,
+    };
+  }
+  async function seedPeople(s) {
+    await setDoc(doc(s, "teams", "t1"), { name: "Tigers", ownerId: OWNER, admins: [OWNER], playerIds: [] });
+    await setDoc(doc(s, "players", ADULT), { name: "Adult", createdBy: ADULT, ageGroup: "adult" });
+    await setDoc(doc(s, "players", KID), { name: "Kid", createdBy: KID, ageGroup: "under16" });
+    await setDoc(doc(s, "players", STRANGER), { name: "S", createdBy: STRANGER });
+  }
+  async function seedPost(s, data = needPlayers({ createdAt: days(0) })) {
+    await seedPeople(s);
+    await setDoc(doc(s, "posts", "p1"), data);
+  }
+
+  test("a team admin posts that the team needs players", async () => {
+    await seed(seedPeople);
+    await assertSucceeds(setDoc(doc(db(OWNER), "posts", "p1"), needPlayers()));
+    await assertFails(setDoc(doc(db(STRANGER), "posts", "p2"), needPlayers({ authorId: STRANGER })), "not an admin");
+    await assertFails(setDoc(doc(db(OWNER), "posts", "p3"), needPlayers({ playersNeeded: 0 })));
+    await assertFails(setDoc(doc(db(OWNER), "posts", "p4"), needPlayers({ geohash5: "te7u9abc" })), "too precise");
+    await assertFails(setDoc(doc(db(OWNER), "posts", "p5"), needPlayers({ phone: "9876543210" })), "unknown field");
+  });
+
+  test("posts can't carry phone numbers", async () => {
+    await seed(seedPeople);
+    for (const note of ["Call 9876543210", "call 98765 43210", "+91 (987) 654-3210"]) {
+      await assertFails(setDoc(doc(db(OWNER), "posts", "p1"), needPlayers({ note })), note);
+    }
+    await assertSucceeds(setDoc(doc(db(OWNER), "posts", "p1"), needPlayers({ note: "Match at 7, 20 overs" })));
+  });
+
+  test("posts are for today up to about a month ahead", async () => {
+    await seed(seedPeople);
+    await assertFails(setDoc(doc(db(OWNER), "posts", "p1"), needPlayers({ expiresAt: days(-1) })), "past");
+    await assertFails(setDoc(doc(db(OWNER), "posts", "p2"), needPlayers({ expiresAt: days(40) })), "too far");
+  });
+
+  test("only adults post that they are looking for a team", async () => {
+    await seed(seedPeople);
+    await assertSucceeds(setDoc(doc(db(ADULT), "posts", "p1"), lookingForTeam()));
+    await assertFails(setDoc(doc(db(KID), "posts", "p2"), lookingForTeam({ authorId: KID })), "minor");
+    await assertFails(setDoc(doc(db(STRANGER), "posts", "p3"), lookingForTeam({ authorId: STRANGER })), "no age group");
+  });
+
+  test("anyone signed in reads open posts in small pages", async () => {
+    await seed((s) => seedPost(s));
+    const q = (n) => query(collection(db(STRANGER), "posts"), where("type", "==", "needPlayers"),
+      where("expiresAt", ">", Timestamp.now()), orderBy("expiresAt"), limit(n));
+    await assertSucceeds(getDocs(q(50)));
+    await assertFails(getDocs(q(500)));
+    await assertFails(getDoc(doc(db(null), "posts", "p1")));
+  });
+
+  test("only the author edits, closes or deletes a post", async () => {
+    await seed((s) => seedPost(s));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "posts", "p1"), { closed: true, expiresAt: Timestamp.now() }));
+    await assertFails(updateDoc(doc(db(OWNER), "posts", "p1"), { type: "lookingForTeam" }));
+    await assertFails(updateDoc(doc(db(STRANGER), "posts", "p1"), { note: "mine" }));
+    await assertFails(deleteDoc(doc(db(STRANGER), "posts", "p1")));
+    await assertSucceeds(deleteDoc(doc(db(OWNER), "posts", "p1")));
+  });
+
+  test("adults reply to 'need players'; children and the author can't", async () => {
+    await seed((s) => seedPost(s));
+    const ref = (uid) => doc(db(uid), "posts", "p1", "replies", uid);
+    await assertSucceeds(setDoc(ref(ADULT), reply(ADULT)));
+    await assertFails(setDoc(ref(KID), reply(KID)), "minor");
+    await assertFails(setDoc(ref(OWNER), reply(OWNER)), "own post");
+    await assertFails(setDoc(doc(db(ADULT), "posts", "p1", "replies", STRANGER), reply(STRANGER)), "someone else's");
+    await assertFails(setDoc(ref(ADULT), reply(ADULT, { message: "my no 9876543210" })));
+    await assertFails(setDoc(ref(ADULT), reply(ADULT, { status: "accepted" })), "self-accept");
+  });
+
+  test("no replies to closed or past posts", async () => {
+    await seed((s) => seedPost(s, needPlayers({ closed: true, createdAt: days(0) })));
+    await assertFails(setDoc(doc(db(ADULT), "posts", "p1", "replies", ADULT), reply(ADULT)));
+    await seed((s) => setDoc(doc(s, "posts", "p1"), needPlayers({ expiresAt: days(-1), createdAt: days(-2) })));
+    await assertFails(setDoc(doc(db(ADULT), "posts", "p1", "replies", ADULT), reply(ADULT)));
+  });
+
+  test("a team admin offers a place to someone looking for a team", async () => {
+    await seed((s) => seedPost(s, lookingForTeam({ createdAt: days(0) })));
+    const r = reply(OWNER, { postType: "lookingForTeam", postTitle: "Adult", teamId: "t1", teamName: "Tigers" });
+    await assertSucceeds(setDoc(doc(db(OWNER), "posts", "p1", "replies", OWNER), r));
+    await assertFails(setDoc(doc(db(STRANGER), "posts", "p1", "replies", STRANGER),
+      { ...r, uid: STRANGER, name: STRANGER }), "not admin of t1");
+  });
+
+  test("replies are private to the person, the author and team admins", async () => {
+    await seed(async (s) => {
+      await seedPost(s);
+      await updateDoc(doc(s, "teams", "t1"), { admins: [OWNER, "admin2"] });
+      await setDoc(doc(s, "posts", "p1", "replies", ADULT), reply(ADULT, { createdAt: days(0) }));
+    });
+    const replies = (uid) => query(collection(db(uid), "posts", "p1", "replies"), orderBy("createdAt"), limit(100));
+    await assertSucceeds(getDocs(replies(OWNER)));
+    await assertSucceeds(getDocs(replies("admin2")));
+    await assertFails(getDocs(replies(STRANGER)));
+    await assertSucceeds(getDoc(doc(db(ADULT), "posts", "p1", "replies", ADULT)));
+    await assertFails(getDoc(doc(db(STRANGER), "posts", "p1", "replies", ADULT)));
+  });
+
+  test("the author accepts or declines; the replier can't answer themselves", async () => {
+    await seed(async (s) => {
+      await seedPost(s);
+      await setDoc(doc(s, "posts", "p1", "replies", ADULT), reply(ADULT, { createdAt: days(0) }));
+    });
+    const ref = (uid) => doc(db(uid), "posts", "p1", "replies", ADULT);
+    await assertSucceeds(updateDoc(ref(OWNER), { status: "accepted", answer: "Come at 7 to Baner ground" }));
+    await assertFails(updateDoc(ref(OWNER), { message: "changed" }));
+    await assertFails(updateDoc(ref(OWNER), { answer: "call 9876543210" }));
+    await assertFails(updateDoc(ref(ADULT), { status: "accepted" }));
+    await assertFails(updateDoc(ref(STRANGER), { status: "declined" }));
+    await assertSucceeds(deleteDoc(ref(ADULT)));
+  });
+
+  test("my replies: only my own, across posts", async () => {
+    await seed(async (s) => {
+      await seedPost(s);
+      await setDoc(doc(s, "posts", "p1", "replies", ADULT), reply(ADULT, { createdAt: days(0) }));
+    });
+    const mine = (uid, who = uid) => query(collectionGroup(db(uid), "replies"), where("uid", "==", who),
+      orderBy("createdAt", "desc"), limit(30));
+    const snap = await assertSucceeds(getDocs(mine(ADULT)));
+    assert.equal(snap.size, 1);
+    await assertFails(getDocs(mine(STRANGER, ADULT)));
   });
 });
