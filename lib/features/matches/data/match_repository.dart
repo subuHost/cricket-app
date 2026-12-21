@@ -6,6 +6,7 @@ import 'package:cricket_engine/cricket_engine.dart';
 import 'package:cricket_app/core/analytics.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/matches/domain/match.dart';
+import 'package:cricket_app/features/matches/domain/quick_match.dart';
 import 'package:cricket_app/features/players/domain/player.dart';
 import 'package:cricket_app/features/teams/domain/team.dart';
 import 'package:cricket_app/features/tournaments/domain/tournament.dart';
@@ -76,6 +77,54 @@ class MatchRepository {
     await doc.set({...m.toMap(), 'createdAt': FieldValue.serverTimestamp()});
     Analytics.log('match_created', {'tournament': tournament == null ? 0 : 1});
     return m;
+  }
+
+  /// Creates and starts a quick match: teams and players are typed in, with
+  /// no saved teams or player profiles. Returns the new match id.
+  Future<String> createQuickMatch({
+    required String teamAName,
+    required String teamBName,
+    required List<String> playersA,
+    required List<String> playersB,
+    required int overs,
+    required bool teamAWonToss,
+    required String tossDecision,
+    String ground = '',
+    MatchRules rules = const MatchRules(),
+  }) async {
+    final doc = _matches.doc();
+    TeamRef team(String side, String name) => TeamRef(
+      id: QuickMatch.teamId(doc.id, side),
+      name: name,
+      shortName: QuickMatch.shortName(name),
+    );
+    List<Player> squad(String side, List<String> names) => [
+      for (var i = 0; i < names.length; i++)
+        Player(id: QuickMatch.playerId(doc.id, side, i + 1), name: names[i]),
+    ];
+    final m = CricketMatch(
+      id: doc.id,
+      code: await newMatchCode(),
+      ownerId: _uid,
+      teamA: team('a', teamAName),
+      teamB: team('b', teamBName),
+      overs: overs,
+      playersPerSide: min(playersA.length, playersB.length),
+      ground: ground,
+      scheduledAt: DateTime.now(),
+      isQuick: true,
+    );
+    await doc.set({...m.toMap(), 'createdAt': FieldValue.serverTimestamp()});
+    await startMatch(
+      m,
+      tossWinnerId: teamAWonToss ? m.teamA.id : m.teamB.id,
+      tossDecision: tossDecision,
+      xiA: squad('a', playersA),
+      xiB: squad('b', playersB),
+      rules: rules,
+    );
+    Analytics.log('quick_match_created', {'overs': overs});
+    return doc.id;
   }
 
   /// A 6-digit code not used by any match that is still running.

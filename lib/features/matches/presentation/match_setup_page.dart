@@ -181,7 +181,7 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                _RulesCard(
+                MatchRulesCard(
                   rules: _rules,
                   onChanged: (r) => setState(() => _rules = r),
                 ),
@@ -201,8 +201,12 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
 }
 
 /// Local rules, common in tennis-ball cricket. Standard rules by default.
-class _RulesCard extends StatelessWidget {
-  const _RulesCard({required this.rules, required this.onChanged});
+class MatchRulesCard extends StatelessWidget {
+  const MatchRulesCard({
+    super.key,
+    required this.rules,
+    required this.onChanged,
+  });
 
   final MatchRules rules;
   final ValueChanged<MatchRules> onChanged;

@@ -39,10 +39,18 @@ A local cricket app for Maharashtra: ball-by-ball scoring, tournaments, player s
 - **Sponsor logo** on the score bar, scorecards, picture and website.
 - **Crashlytics** crash reports and basic **Analytics** events.
 
+### Added in version 1.2
+
+- **Quick match:** New match > Quick match. Type two team names (and player
+  names if you like), do the toss and start scoring. No saved teams needed;
+  quick matches don't count towards career stats.
+- Phone numbers are private (exact-number search only), and sponsor logos are
+  stored once instead of inside every match update.
+
 ## How it works
 
 - **Flutter** Android app, **Firebase** (Authentication + Firestore) on the free Spark plan, **Firebase Hosting** for the web scorecard.
-- Every ball is a Firestore document `matches/{id}/balls/{seq}`. The id is the ball's running number and security rules let a ball be created only once, by the phone that is currently scoring, so two phones can never double-count a ball.
+- Every ball is a Firestore document `matches/{id}/balls/{seq}`. The id is the ball's running number and security rules let only the phone that is currently scoring write balls, so two phones can never double-count a ball.
 - The scorer phone replays all balls through the scoring engine (`packages/cricket_engine`, unit tested) and writes a small `live` summary and full `scorecard` onto the match document. Viewers, the camera phone and the web page only read that one document: about one read per ball per viewer.
 - The camera phone draws the score bar as an image and composites it onto the video with [haishin_kit](https://pub.dev/packages/haishin_kit), then streams over RTMP.
 

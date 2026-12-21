@@ -9,6 +9,7 @@ import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 import 'package:cricket_app/features/matches/presentation/match_page.dart';
+import 'package:cricket_app/features/matches/presentation/quick_match_page.dart';
 import 'package:cricket_app/features/teams/presentation/teams_page.dart';
 
 class MatchesPage extends StatelessWidget {
@@ -28,10 +29,7 @@ class MatchesPage extends StatelessWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const NewMatchPage()),
-        ),
+        onPressed: () => _chooseNewMatch(context),
         icon: const Icon(Icons.add),
         label: Text(tr('New match')),
       ),
@@ -46,6 +44,39 @@ class MatchesPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Quick match (typed-in teams) or a match between saved teams.
+Future<void> _chooseNewMatch(BuildContext context) async {
+  final quick = await showModalBottomSheet<bool>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.flash_on),
+            title: Text(tr('Quick match')),
+            subtitle: Text(tr('Type two team names and start scoring')),
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+          ListTile(
+            leading: const Icon(Icons.groups),
+            title: Text(tr('With saved teams')),
+            subtitle: Text(tr('Career stats for every player')),
+            onTap: () => Navigator.pop(ctx, false),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (quick == null || !context.mounted) return;
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => quick ? const QuickMatchPage() : const NewMatchPage(),
+    ),
+  );
 }
 
 class _MatchList extends ConsumerWidget {
@@ -262,14 +293,14 @@ class _NewMatchPageState extends State<NewMatchPage> {
             ],
           ),
           const SizedBox(height: 24),
-          _NumberRow(
+          NumberRow(
             label: tr('Overs per side'),
             value: _overs,
             min: 1,
             max: 50,
             onChanged: (v) => setState(() => _overs = v),
           ),
-          _NumberRow(
+          NumberRow(
             label: tr('Players'),
             value: _players,
             min: 2,
@@ -292,8 +323,10 @@ class _NewMatchPageState extends State<NewMatchPage> {
   }
 }
 
-class _NumberRow extends StatelessWidget {
-  const _NumberRow({
+/// A label with - and + buttons, for overs and players.
+class NumberRow extends StatelessWidget {
+  const NumberRow({
+    super.key,
     required this.label,
     required this.value,
     required this.min,

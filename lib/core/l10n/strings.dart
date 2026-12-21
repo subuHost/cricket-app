@@ -187,4 +187,16 @@ const _hi = <String, String>{
   'Add sponsor logo': 'प्रायोजक लोगो जोड़ें',
   'Change logo': 'लोगो बदलें',
   'Remove': 'हटाएँ',
+  'Quick match': 'क्विक मैच',
+  'Type two team names and start scoring':
+      'दो टीमों के नाम लिखें और स्कोरिंग शुरू करें',
+  'With saved teams': 'सेव की गई टीमों के साथ',
+  'Career stats for every player': 'हर खिलाड़ी के करियर आँकड़े',
+  'Team A': 'टीम A',
+  'Team B': 'टीम B',
+  'Player names (optional)': 'खिलाड़ियों के नाम (वैकल्पिक)',
+  'One per line or separated by commas':
+      'हर लाइन में एक नाम, या कॉमा से अलग करें',
+  'No saved teams needed. Quick matches do not count towards career stats.': 'सेव की गई टीमों की ज़रूरत नहीं। क्विक मैच करियर आँकड़ों में नहीं जुड़ते।',
+  'Start scoring': 'स्कोरिंग शुरू करें',
 };

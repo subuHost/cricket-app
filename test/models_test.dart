@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cricket_app/app/router.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/matches/domain/match_scoring.dart';
+import 'package:cricket_app/features/matches/domain/quick_match.dart';
 
 void main() {
   group('MatchRules', () {
@@ -71,6 +72,27 @@ void main() {
         balls.first,
       ]);
       expect(state.innings.length, 2);
+    });
+  });
+
+  group('quick match', () {
+    test('short names', () {
+      expect(QuickMatch.shortName('Shivaji Nagar Strikers'), 'SNS');
+      expect(QuickMatch.shortName('Tigers'), 'TIG');
+      expect(QuickMatch.shortName('  '), 'T');
+      expect(QuickMatch.shortName('शेर'), 'शेर');
+    });
+
+    test('player names are typed names topped up to the team size', () {
+      expect(QuickMatch.playerNames('Ravi, Amit\nRavi\n\nSunil', 'TIG', 5), [
+        'Ravi',
+        'Amit',
+        'Sunil',
+        'TIG 1',
+        'TIG 2',
+      ]);
+      expect(QuickMatch.playerNames('a,b,c,d', 'X', 2), ['a', 'b']);
+      expect(QuickMatch.playerNames('TIG 1', 'TIG', 2), ['TIG 1', 'TIG 2']);
     });
   });
 }

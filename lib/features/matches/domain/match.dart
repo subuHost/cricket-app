@@ -75,6 +75,7 @@ class CricketMatch {
     this.sponsorText = '',
     this.sponsorLogoId = '',
     this.statsApplied = false,
+    this.isQuick = false,
     MatchRules? rules,
     Map<String, dynamic>? awards,
   }) : rules = rules ?? const MatchRules(),
@@ -128,6 +129,9 @@ class CricketMatch {
   /// Id of the sponsor logo in `logos/` (see LogoRepository), or empty.
   String sponsorLogoId;
   bool statsApplied;
+
+  /// Typed-in teams with no saved team or player profiles.
+  final bool isQuick;
 
   /// Local rules: wide/no-ball runs, last man standing.
   MatchRules rules;
@@ -192,6 +196,7 @@ class CricketMatch {
     'sponsorText': sponsorText,
     'sponsorLogoId': sponsorLogoId,
     'statsApplied': statsApplied,
+    'quick': isQuick,
     'rules': rules.toMap(),
     'awards': awards,
   };
@@ -237,6 +242,7 @@ class CricketMatch {
       sponsorLogoId: m['sponsorLogoId'] as String? ?? '',
       statsApplied: m['statsApplied'] as bool? ?? false,
       rules: MatchRules.fromMap(readMap(m['rules'])),
+      isQuick: m['quick'] as bool? ?? false,
       awards: readMap(m['awards']),
     );
   }
