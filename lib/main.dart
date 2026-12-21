@@ -2,25 +2,30 @@ import 'dart:ui';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'firebase_options.dart';
-import 'services/auth_service.dart';
-import 'ui/app.dart';
+import 'package:cricket_app/firebase_options.dart';
+import 'package:cricket_app/features/auth/data/auth_service.dart';
+import 'package:cricket_app/app/app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   } catch (error) {
     runApp(_SetupNeeded(error: error.toString()));
     return;
   }
   // Send crashes from testers' phones to Firebase Crashlytics (not while
   // developing, so the console only shows real users' problems).
-  await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(!kDebugMode);
+  await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+    !kDebugMode,
+  );
   FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
   PlatformDispatcher.instance.onError = (error, stack) {
     FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
@@ -29,7 +34,7 @@ Future<void> main() async {
   await AuthService.instance.start();
   // Ads are optional; the app works even if they fail to start.
   MobileAds.instance.initialize().ignore();
-  runApp(const CricketApp());
+  runApp(const ProviderScope(child: CricketApp()));
 }
 
 /// Shown when Firebase has not been configured yet (see SETUP.md).

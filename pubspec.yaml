@@ -49,6 +49,10 @@ dependencies:
   firebase_analytics: ^13.2.0
   firebase_messaging: ^17.2.0
   image_picker: ^1.2.4
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
+  cricket_engine:
+    path: packages/cricket_engine
 
 dev_dependencies:
   flutter_test:

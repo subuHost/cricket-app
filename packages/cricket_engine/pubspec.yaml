@@ -1,0 +1,11 @@
+name: cricket_engine
+description: Pure Dart cricket scoring engine, points table, fixtures and MVP awards.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.3
+
+dev_dependencies:
+  test: ^1.26.0
+  lints: ^6.0.0

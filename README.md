@@ -43,30 +43,38 @@ A local cricket app for Maharashtra: ball-by-ball scoring, tournaments, player s
 
 - **Flutter** Android app, **Firebase** (Authentication + Firestore) on the free Spark plan, **Firebase Hosting** for the web scorecard.
 - Every ball is a Firestore document `matches/{id}/balls/{seq}`. The id is the ball's running number and security rules let a ball be created only once, by the phone that is currently scoring, so two phones can never double-count a ball.
-- The scorer phone replays all balls through the scoring engine (`lib/scoring/engine.dart`, unit tested) and writes a small `live` summary and full `scorecard` onto the match document. Viewers, the camera phone and the web page only read that one document: about one read per ball per viewer.
+- The scorer phone replays all balls through the scoring engine (`packages/cricket_engine`, unit tested) and writes a small `live` summary and full `scorecard` onto the match document. Viewers, the camera phone and the web page only read that one document: about one read per ball per viewer.
 - The camera phone draws the score bar as an image and composites it onto the video with [haishin_kit](https://pub.dev/packages/haishin_kit), then streams over RTMP.
 
 ## Project layout
 
 ```
 lib/
-  main.dart                    Start-up (Firebase, ads)
-  config.dart                  Values you fill in during setup
-  l10n/strings.dart            Hindi translations (tr('English text'))
-  models/models.dart           Player, Team, Tournament, Match
-  scoring/                     Pure scoring logic (engine, points table, fixtures, snapshot)
-  services/                    Sign-in, Firestore repository, YouTube API
-  streaming/                   Score bar image and stream settings
-  ui/                          Screens
-hosting/                       Public web scorecard and OBS overlay
+  main.dart                    Start-up (Firebase, crash reports, ads)
+  app/                         App shell, router (links), config you fill in
+  core/                        Shared code: providers, models barrel, widgets, Hindi strings
+  features/<name>/
+    domain/                    Data classes (Player, Team, CricketMatch, Tournament)
+    data/                      Firestore repositories and services
+    presentation/              Screens
+packages/cricket_engine/       Pure Dart scoring engine, points table, fixtures, awards (with tests)
+hosting/                       Public web scorecard, tournament page and OBS overlay
+functions/                     Cloud Functions (match alerts)
 firestore.rules                Security rules
-test/engine_test.dart          Scoring engine, points table and fixtures tests
+test/                          App tests
+.github/workflows/ci.yml       Checks run on GitHub for every push
 ```
+
+Features: `auth`, `players`, `teams`, `matches`, `tournaments`, `streaming`, `notifications`.
+Screens get data through Riverpod providers in `lib/core/providers.dart`, for example
+`context.read(matchRepositoryProvider)`. Links like `cricketapp://open/m/<matchId>` and
+`cricketapp://open/t/<tournamentId>` open a match or tournament in the app.
 
 ## Commands
 
 ```
-flutter test          # run the tests
+flutter test          # run the app tests
+(cd packages/cricket_engine && dart test)   # run the scoring engine tests
 flutter analyze       # check the code
 flutter run           # run on a connected phone
 firebase deploy --only firestore:rules,hosting

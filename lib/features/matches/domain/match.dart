@@ -1,0 +1,330 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'package:cricket_app/core/data/firestore_read.dart';
+import 'package:cricket_engine/cricket_engine.dart';
+
+import 'package:cricket_app/features/teams/domain/team.dart';
+
+// ---------------------------------------------------------------------------
+// Matches
+// ---------------------------------------------------------------------------
+
+enum MatchStatus { scheduled, live, completed, abandoned }
+
+enum MemberRole { scorer, camera, viewer }
+
+class TeamRef {
+  const TeamRef({
+    required this.id,
+    required this.name,
+    required this.shortName,
+  });
+
+  final String id;
+  final String name;
+  final String shortName;
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'shortName': shortName,
+  };
+
+  static TeamRef fromMap(Map<String, dynamic> m) => TeamRef(
+    id: m['id'] as String? ?? '',
+    name: m['name'] as String? ?? '',
+    shortName: m['shortName'] as String? ?? '',
+  );
+
+  static TeamRef of(Team t) =>
+      TeamRef(id: t.id, name: t.name, shortName: t.shortName);
+}
+
+class CricketMatch {
+  CricketMatch({
+    required this.id,
+    required this.code,
+    required this.ownerId,
+    required this.teamA,
+    required this.teamB,
+    this.tournamentId,
+    this.round,
+    this.overs = 10,
+    this.ballsPerOver = 6,
+    this.playersPerSide = 11,
+    this.ground = '',
+    this.scheduledAt,
+    this.status = MatchStatus.scheduled,
+    this.tossWinnerId,
+    this.tossDecision,
+    this.battingFirstTeamId,
+    List<String>? xiA,
+    List<String>? xiB,
+    Map<String, String>? playerNames,
+    this.activeScorerUid,
+    this.secondInningsStarted = false,
+    Map<String, dynamic>? live,
+    Map<String, dynamic>? scorecard,
+    this.resultText = '',
+    this.winnerTeamId,
+    this.isTie = false,
+    List<InningsSummary>? inningsSummaries,
+    Map<String, dynamic>? playerMatchStats,
+    this.youtubeUrl = '',
+    this.sponsorName = '',
+    this.sponsorText = '',
+    this.sponsorLogo = '',
+    this.statsApplied = false,
+    MatchRules? rules,
+    Map<String, dynamic>? awards,
+  }) : rules = rules ?? const MatchRules(),
+       awards = awards ?? {},
+       xiA = xiA ?? [],
+       xiB = xiB ?? [],
+       playerNames = playerNames ?? {},
+       live = live ?? {},
+       scorecard = scorecard ?? {},
+       inningsSummaries = inningsSummaries ?? [],
+       playerMatchStats = playerMatchStats ?? {};
+
+  final String id;
+  final String code;
+  final String ownerId;
+  final TeamRef teamA;
+  final TeamRef teamB;
+  final String? tournamentId;
+  final int? round;
+  int overs;
+  int ballsPerOver;
+  int playersPerSide;
+  String ground;
+  DateTime? scheduledAt;
+  MatchStatus status;
+  String? tossWinnerId;
+  String? tossDecision;
+  String? battingFirstTeamId;
+  List<String> xiA;
+  List<String> xiB;
+  Map<String, String> playerNames;
+  String? activeScorerUid;
+  bool secondInningsStarted;
+
+  /// Small live summary (score, batters, bowler, last balls) for score bars.
+  Map<String, dynamic> live;
+
+  /// Full scorecard snapshot for viewers and the web page.
+  Map<String, dynamic> scorecard;
+  String resultText;
+  String? winnerTeamId;
+  bool isTie;
+  List<InningsSummary> inningsSummaries;
+
+  /// Per-player figures from this match, used for tournament leaderboards.
+  Map<String, dynamic> playerMatchStats;
+  String youtubeUrl;
+  String sponsorName;
+  String sponsorText;
+
+  /// Small sponsor logo as base64 PNG (kept under ~60 KB).
+  String sponsorLogo;
+  bool statsApplied;
+
+  /// Local rules: wide/no-ball runs, last man standing.
+  MatchRules rules;
+
+  /// Player of the match etc., set when the match finishes.
+  Map<String, dynamic> awards;
+
+  bool get isSetUp =>
+      battingFirstTeamId != null && xiA.isNotEmpty && xiB.isNotEmpty;
+
+  TeamRef team(String id) => id == teamA.id ? teamA : teamB;
+
+  List<String> xiOf(String teamId) => teamId == teamA.id ? xiA : xiB;
+
+  String nameOf(String playerId) => playerNames[playerId] ?? 'Player';
+
+  MatchConfig get config => MatchConfig(
+    teamAId: teamA.id,
+    teamBId: teamB.id,
+    battingFirstTeamId: battingFirstTeamId ?? teamA.id,
+    overs: overs,
+    ballsPerOver: ballsPerOver,
+    playersPerSide: playersPerSide,
+    lastManStanding: rules.lastManStanding,
+  );
+
+  String get title => '${teamA.name} vs ${teamB.name}';
+
+  Map<String, dynamic> toMap() => {
+    'code': code,
+    'ownerId': ownerId,
+    'teamA': teamA.toMap(),
+    'teamB': teamB.toMap(),
+    'teamIds': [teamA.id, teamB.id],
+    'tournamentId': tournamentId,
+    'round': round,
+    'overs': overs,
+    'ballsPerOver': ballsPerOver,
+    'playersPerSide': playersPerSide,
+    'ground': ground,
+    'scheduledAt': scheduledAt == null
+        ? null
+        : Timestamp.fromDate(scheduledAt!),
+    'status': status.name,
+    'tossWinnerId': tossWinnerId,
+    'tossDecision': tossDecision,
+    'battingFirstTeamId': battingFirstTeamId,
+    'xiA': xiA,
+    'xiB': xiB,
+    'playerNames': playerNames,
+    'activeScorerUid': activeScorerUid,
+    'secondInningsStarted': secondInningsStarted,
+    'live': live,
+    'scorecard': scorecard,
+    'resultText': resultText,
+    'winnerTeamId': winnerTeamId,
+    'isTie': isTie,
+    'inningsSummaries': inningsSummaries.map((e) => e.toMap()).toList(),
+    'playerMatchStats': playerMatchStats,
+    'youtubeUrl': youtubeUrl,
+    'sponsorName': sponsorName,
+    'sponsorText': sponsorText,
+    'sponsorLogo': sponsorLogo,
+    'statsApplied': statsApplied,
+    'rules': rules.toMap(),
+    'awards': awards,
+  };
+
+  static CricketMatch fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final m = doc.data() ?? {};
+    return CricketMatch(
+      id: doc.id,
+      code: m['code'] as String? ?? '',
+      ownerId: m['ownerId'] as String? ?? '',
+      teamA: TeamRef.fromMap(readMap(m['teamA'])),
+      teamB: TeamRef.fromMap(readMap(m['teamB'])),
+      tournamentId: m['tournamentId'] as String?,
+      round: (m['round'] as num?)?.toInt(),
+      overs: readInt(m['overs'], 10),
+      ballsPerOver: readInt(m['ballsPerOver'], 6),
+      playersPerSide: readInt(m['playersPerSide'], 11),
+      ground: m['ground'] as String? ?? '',
+      scheduledAt: (m['scheduledAt'] as Timestamp?)?.toDate(),
+      status:
+          MatchStatus.values.asNameMap()[m['status']] ?? MatchStatus.scheduled,
+      tossWinnerId: m['tossWinnerId'] as String?,
+      tossDecision: m['tossDecision'] as String?,
+      battingFirstTeamId: m['battingFirstTeamId'] as String?,
+      xiA: readStrings(m['xiA']),
+      xiB: readStrings(m['xiB']),
+      playerNames: readMap(m['playerNames'])
+          .map((k, v) => MapEntry(k, v as String)),
+      activeScorerUid: m['activeScorerUid'] as String?,
+      secondInningsStarted: m['secondInningsStarted'] as bool? ?? false,
+      live: readMap(m['live']),
+      scorecard: readMap(m['scorecard']),
+      resultText: m['resultText'] as String? ?? '',
+      winnerTeamId: m['winnerTeamId'] as String?,
+      isTie: m['isTie'] as bool? ?? false,
+      inningsSummaries: ((m['inningsSummaries'] as List?) ?? [])
+          .map((e) => InningsSummary.fromMap(readMap(e)))
+          .toList(),
+      playerMatchStats: readMap(m['playerMatchStats']),
+      youtubeUrl: m['youtubeUrl'] as String? ?? '',
+      sponsorName: m['sponsorName'] as String? ?? '',
+      sponsorText: m['sponsorText'] as String? ?? '',
+      sponsorLogo: m['sponsorLogo'] as String? ?? '',
+      statsApplied: m['statsApplied'] as bool? ?? false,
+      rules: MatchRules.fromMap(readMap(m['rules'])),
+      awards: readMap(m['awards']),
+    );
+  }
+}
+
+/// Local rules chosen before the toss.
+class MatchRules {
+  const MatchRules({
+    this.wideRuns = 1,
+    this.noBallRuns = 1,
+    this.wideCountsAsBall = false,
+    this.noBallCountsAsBall = false,
+    this.lastManStanding = false,
+  });
+
+  /// Runs added for a wide (0, 1 or 2).
+  final int wideRuns;
+
+  /// Runs added for a no-ball (0, 1 or 2).
+  final int noBallRuns;
+
+  /// The wide is not bowled again.
+  final bool wideCountsAsBall;
+
+  /// The no-ball is not bowled again.
+  final bool noBallCountsAsBall;
+
+  /// The last batter can carry on alone.
+  final bool lastManStanding;
+
+  bool get isStandard =>
+      wideRuns == 1 &&
+      noBallRuns == 1 &&
+      !wideCountsAsBall &&
+      !noBallCountsAsBall &&
+      !lastManStanding;
+
+  MatchRules copyWith({
+    int? wideRuns,
+    int? noBallRuns,
+    bool? wideCountsAsBall,
+    bool? noBallCountsAsBall,
+    bool? lastManStanding,
+  }) => MatchRules(
+    wideRuns: wideRuns ?? this.wideRuns,
+    noBallRuns: noBallRuns ?? this.noBallRuns,
+    wideCountsAsBall: wideCountsAsBall ?? this.wideCountsAsBall,
+    noBallCountsAsBall: noBallCountsAsBall ?? this.noBallCountsAsBall,
+    lastManStanding: lastManStanding ?? this.lastManStanding,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'wideRuns': wideRuns,
+    'noBallRuns': noBallRuns,
+    'wideCountsAsBall': wideCountsAsBall,
+    'noBallCountsAsBall': noBallCountsAsBall,
+    'lastManStanding': lastManStanding,
+  };
+
+  static MatchRules fromMap(Map<String, dynamic> m) => MatchRules(
+    wideRuns: readInt(m['wideRuns'], 1),
+    noBallRuns: readInt(m['noBallRuns'], 1),
+    wideCountsAsBall: m['wideCountsAsBall'] as bool? ?? false,
+    noBallCountsAsBall: m['noBallCountsAsBall'] as bool? ?? false,
+    lastManStanding: m['lastManStanding'] as bool? ?? false,
+  );
+}
+
+class MatchMember {
+  const MatchMember({
+    required this.uid,
+    required this.name,
+    required this.role,
+    required this.approved,
+  });
+
+  final String uid;
+  final String name;
+  final MemberRole role;
+  final bool approved;
+
+  static MatchMember fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final m = doc.data() ?? {};
+    return MatchMember(
+      uid: doc.id,
+      name: m['name'] as String? ?? '',
+      role: MemberRole.values.asNameMap()[m['role']] ?? MemberRole.viewer,
+      approved: m['approved'] as bool? ?? false,
+    );
+  }
+}

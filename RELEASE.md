@@ -5,7 +5,7 @@
 1. **App name:** change `android:label="Cricket App"` in `android/app/src/main/AndroidManifest.xml` once you choose the name.
 2. **App id:** `com.localcricket.cricket_app` can never change after the first upload. Keep it, or change it now (and re-register the Android app in Firebase).
 3. **Contact email:** replace `CONTACT_EMAIL` in `hosting/privacy.html` and `hosting/delete-account.html`, then `firebase deploy --only hosting`.
-4. **AdMob:** create the app and a banner ad unit at https://admob.google.com and replace the test ids in `AndroidManifest.xml` (APPLICATION_ID) and `lib/config.dart` (`bannerAdUnitId`). Never click your own real ads.
+4. **AdMob:** create the app and a banner ad unit at https://admob.google.com and replace the test ids in `AndroidManifest.xml` (APPLICATION_ID) and `lib/app/config.dart` (`bannerAdUnitId`). Never click your own real ads.
 5. **YouTube scope:** in Google Cloud > OAuth consent screen, submit the app for verification of the `youtube` scope (or keep it in Testing and add organisers as test users).
 
 ## 2. Create the upload key (once; keep it safe forever)

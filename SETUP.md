@@ -20,7 +20,7 @@ Do these steps once. They connect the app to your own Firebase project and YouTu
 1. Go to https://console.firebase.google.com and click **Create a project**. Any name works, for example `local-cricket`. Google Analytics is optional.
 2. **Firestore:** Build > Firestore Database > Create database. Pick location **asia-south1 (Mumbai)** and start in **production mode**.
 3. **Sign-in:** Build > Authentication > Get started > Sign-in method > **Google** > Enable > Save.
-   Open Google again and copy the **Web client ID** under "Web SDK configuration". Paste it into `lib/config.dart` as `googleServerClientId`.
+   Open Google again and copy the **Web client ID** under "Web SDK configuration". Paste it into `lib/app/config.dart` as `googleServerClientId`.
 
 ## 3. Connect the app to Firebase
 
@@ -45,7 +45,7 @@ Copy the **SHA1** of the `debug` variant. In Firebase console > Project settings
    ```
    firebase deploy --only firestore:rules,hosting
    ```
-4. The scorecard is now at `https://YOUR-PROJECT-ID.web.app/?m=MATCH_ID`. Put `https://YOUR-PROJECT-ID.web.app` into `lib/config.dart` as `scorecardBaseUrl`.
+4. The scorecard is now at `https://YOUR-PROJECT-ID.web.app/?m=MATCH_ID`. Put `https://YOUR-PROJECT-ID.web.app` into `lib/app/config.dart` as `scorecardBaseUrl`.
 
 Everything here fits Firebase's free Spark plan. No Cloud Functions are used.
 
@@ -96,7 +96,7 @@ With your phone connected by USB (USB debugging on).
 ## 7. Before publishing to Google Play
 
 1. Create an AdMob account at https://admob.google.com, add the Android app and a **banner** ad unit.
-   Replace the test ids: `android/app/src/main/AndroidManifest.xml` (APPLICATION_ID) and `lib/config.dart` (`bannerAdUnitId`).
+   Replace the test ids: `android/app/src/main/AndroidManifest.xml` (APPLICATION_ID) and `lib/app/config.dart` (`bannerAdUnitId`).
 2. Change the application id `com.localcricket.cricket_app` in `android/app/build.gradle.kts` if you want your own (do it before the first upload; it can never change later), and the app name in `AndroidManifest.xml`.
 3. Create a release signing key and build: `flutter build appbundle`.
 4. New personal Play Console accounts must run a **closed test with at least 12 testers for 14 days** before going to production.
