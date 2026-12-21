@@ -94,7 +94,8 @@ export function pointsTable(teamIds, matches) {
     const maxBalls = (m.overs || 0) * (m.ballsPerOver || 6);
     for (const inn of m.inningsSummaries) {
       const bat = row(inn.teamId), bowl = bat === a ? b : a;
-      const balls = inn.allOut ? maxBalls : inn.legalBalls;
+      // quotaBalls: overs this side was allowed (revised chases, from 1.3).
+      const balls = inn.allOut ? (inn.quotaBalls ?? maxBalls) : inn.legalBalls;
       bat.rf += inn.runs; bat.bf += balls; bowl.ra += inn.runs; bowl.bb += balls;
     }
   }
