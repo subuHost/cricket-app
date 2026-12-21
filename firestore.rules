@@ -288,6 +288,11 @@ service cloud.firestore {
         return !changed().hasAny(['youtubeUrl']) || incoming().youtubeUrl == ''
           || incoming().youtubeUrl.matches('https://([a-z0-9-]+[.])?(youtube[.]com|youtu[.]be)/.*');
       }
+      // When the match video started (1.4): a time, or null to clear it.
+      function validStreamStart() {
+        return !changed().hasAny(['streamStartAt']) || incoming().streamStartAt == null
+          || incoming().streamStartAt is timestamp;
+      }
       // A match in a tournament can only be created by that tournament's organiser.
       function canUseTournament() {
         return incoming().get('tournamentId', null) == null
@@ -300,7 +305,7 @@ service cloud.firestore {
         return ['live', 'scorecard', 'secondInningsStarted', 'status', 'resultText',
           'winnerTeamId', 'isTie', 'inningsSummaries', 'playerMatchStats', 'awards',
           'statsApplied', 'completedAt', 'youtubeUrl',
-          'inningsStarted', 'revisedOvers', 'revisedTarget'];
+          'inningsStarted', 'revisedOvers', 'revisedTarget', 'streamStartAt'];
       }
       // Innings count is small; a revised chase is shorter than the match and
       // its target positive.
@@ -323,15 +328,16 @@ service cloud.firestore {
         && incoming().get('statsApplied', false) == false
         && canUseTournament();
       allow update: if signedIn() && keepsIdentity() && keepsStatsApplied() && validYouTube()
-        && validInningsAndRevision() && (
+        && validStreamStart() && validInningsAndRevision() && (
         resource.data.ownerId == me() ||
         // The scorer phone updates the live score.
         (resource.data.activeScorerUid == me() && onlyChanges(scorerFields())) ||
         // An approved scorer can take over scoring (and nothing else).
         (approvedAs('scorer') && onlyChanges(['activeScorerUid'])
           && incoming().activeScorerUid == me()) ||
-        // An approved camera phone can save the YouTube link.
-        (approvedAs('camera') && onlyChanges(['youtubeUrl']))
+        // An approved camera phone can save the YouTube link and when the
+        // video started.
+        (approvedAs('camera') && onlyChanges(['youtubeUrl', 'streamStartAt']))
       );
       allow delete: if signedIn() && resource.data.ownerId == me();
 

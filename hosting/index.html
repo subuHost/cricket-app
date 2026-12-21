@@ -31,6 +31,8 @@
   .comm li:last-child { border-bottom: 0; }
   .comm .ov { flex: none; min-width: 36px; color: var(--muted); font-weight: 700; }
   .comm .key { font-weight: 700; }
+  .comm .play { flex: none; margin-left: auto; color: #dc2626; text-decoration: none; font-weight: 700; white-space: nowrap; }
+  .hl-btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
   .lang { float: right; font-size: 13px; }
   .lang button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
   .lang button[aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
@@ -58,11 +60,12 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { matchIdFromUrl, watchMatch, watchLiveMatches, esc, logoSrc, safeYouTubeUrl } from "./live.js?v=5";
+import { matchIdFromUrl, watchMatch, watchLiveMatches, esc, logoSrc, safeYouTubeUrl, loadBalls, videoSecond, videoLinkAt, videoClock, youTubeVideoId } from "./live.js?v=7";
 window.__ok = true;
 
 const app = document.getElementById("app");
 const id = matchIdFromUrl();
+let last = null;
 
 // Commentary language: English or Hindi, remembered on this device.
 try { if (localStorage.getItem("commentaryLang") === "hi") document.body.dataset.lang = "hi"; } catch (_) {}
@@ -78,7 +81,6 @@ if (!id) {
   document.getElementById("title").textContent = "Live matches";
   watchLiveMatches(renderList, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
 } else {
-  let last = null;
   window.addEventListener("logo-loaded", () => last && render(last));
   watchMatch(id, (m) => render(last = m), (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
 }
@@ -146,7 +148,7 @@ function render(m) {
         <button type="button" data-lang="hi" aria-pressed="${lang === "hi"}">हिन्दी</button></span>
       <h2>Commentary</h2><ul class="comm">
       ${recent.map(c => `<li class="${c.key ? "key" : ""}"><span class="ov">${esc(c.over)}</span>
-        <span><span class="c-en">${esc(c.en)}</span><span class="c-hi" lang="hi">${esc(c.hi || c.en)}</span></span></li>`).join("")}
+        <span><span class="c-en">${esc(c.en)}</span><span class="c-hi" lang="hi">${esc(c.hi || c.en)}</span></span>${playLink(m, video.atBySeq.get(c.seq))}</li>`).join("")}
       </ul></div>`;
   }
   if (m.tournamentId) {
@@ -156,6 +158,7 @@ function render(m) {
   if (yt) {
     html += `<div class="card"><a class="yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ Watch live on YouTube</a></div>`;
   }
+  html += highlightsHtml(m);
   for (const inn of card.innings || []) {
     html += `<div class="card"><h2>${esc(inn.team)} ${inn.runs}/${inn.wickets} (${esc(inn.overs)})</h2>
       <table><tr><th>Batting</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
@@ -173,6 +176,92 @@ function render(m) {
   app.innerHTML = html;
   app.querySelectorAll("[data-chart]").forEach((b) => b.onclick = () => { chartView.chart = b.dataset.chart; render(m); });
   app.querySelectorAll("[data-inn]").forEach((b) => b.onclick = () => { chartView.inn = Number(b.dataset.inn); render(m); });
+  const hl = app.querySelector("[data-highlights]");
+  if (hl) hl.onclick = () => showHighlights(m);
+}
+
+// Video highlights (Step 24): each four, six and wicket opens the match's
+// YouTube video at that ball. The balls are read once, only when the viewer
+// asks, so the live page still costs one read per ball.
+const video = { matchId: "", state: "", list: [], atBySeq: new Map(), error: "" };
+
+function startMs(m) {
+  return typeof m.streamStartAt?.toMillis === "function" ? m.streamStartAt.toMillis() : null;
+}
+
+function hasVideo(m) {
+  return startMs(m) !== null && youTubeVideoId(m.youtubeUrl) !== "";
+}
+
+function playLink(m, atMs) {
+  if (!hasVideo(m)) return "";
+  const sec = videoSecond(atMs, startMs(m));
+  if (sec === null) return "";
+  const href = videoLinkAt(m.youtubeUrl, sec);
+  return href ? `<a class="play" href="${esc(href)}" target="_blank" rel="noopener" title="Watch this ball">▶ ${esc(videoClock(sec))}</a>` : "";
+}
+
+function highlightsHtml(m) {
+  if (!hasVideo(m)) return "";
+  let body;
+  if (video.state === "loading") body = `<p class="muted">Loading…</p>`;
+  else if (video.state === "error") body = `<p class="muted">${esc(video.error)}</p>`;
+  else if (video.state === "done") {
+    const items = video.list.map((h) => `<li class="${h.key ? "key" : ""}"><span class="ov">${esc(h.over)}</span>
+      <span><span class="c-en">${esc(h.en)}</span><span class="c-hi" lang="hi">${esc(h.hi)}</span></span>${playLink(m, h.at)}</li>`).join("");
+    body = items ? `<ul class="comm">${items}</ul>` : `<p class="muted">No fours, sixes or wickets yet.</p>`;
+  }
+  const label = video.state === "done" ? "Refresh" : "Show video highlights";
+  return `<div class="card"><h2>Video highlights</h2>
+    <p class="muted">Every four, six and wicket, linked to its moment in the match video. While the match is live, YouTube may open the live picture instead.</p>
+    ${body || ""}<button type="button" class="hl-btn" data-highlights>${label}</button></div>`;
+}
+
+async function showHighlights(m) {
+  const matchId = id;
+  video.state = "loading";
+  render(m);
+  try {
+    const balls = await loadBalls(matchId);
+    video.atBySeq = new Map(balls.filter((b) => typeof b.at?.toMillis === "function").map((b) => [b.seq, b.at.toMillis()]));
+    video.list = highlightsFrom(balls, m);
+    video.state = "done";
+  } catch (e) {
+    video.state = "error";
+    video.error = "Could not load the highlights. Try again.";
+  }
+  render(last || m);
+}
+
+const OUT = { bowled: "bowled", caught: "caught", lbw: "lbw", stumped: "stumped", hitWicket: "hit wicket", runOut: "run out", retiredOut: "retired out" };
+
+/** Fours, sixes and wickets from the balls, newest first, with the over number. */
+function highlightsFrom(balls, m) {
+  const bpo = Number(m.ballsPerOver) || 6;
+  const names = m.playerNames || {};
+  const name = (pid) => names[pid] || "Player";
+  const legal = new Map();
+  const out = [];
+  for (const b of balls) {
+    const inn = Number(b.innings) || 0;
+    const before = legal.get(inn) || 0;
+    const wideOrNo = b.extra === "wide" || b.extra === "noBall";
+    if (!b.event && (!wideOrNo || b.countsAsBall)) legal.set(inn, before + 1);
+    const over = `${Math.floor(before / bpo)}.${before % bpo + 1}`;
+    const at = typeof b.at?.toMillis === "function" ? b.at.toMillis() : null;
+    const bat = name(b.strikerId), bowl = name(b.bowlerId);
+    const w = b.wicket;
+    if (w && w.kind !== "retiredHurt") {
+      const how = OUT[w.kind] || "out";
+      out.push({ over, at, key: true, en: `WICKET! ${name(w.playerOutId)} ${how}${b.event ? "" : `, bowler ${bowl}`}.`,
+        hi: `विकेट! ${name(w.playerOutId)} आउट${b.event ? "" : `, गेंदबाज़ ${bowl}`}।` });
+    } else if (b.batRuns === 6) {
+      out.push({ over, at, en: `SIX! ${bat} off ${bowl}.`, hi: `छक्का! ${bat}, गेंदबाज़ ${bowl}।` });
+    } else if (b.batRuns === 4) {
+      out.push({ over, at, en: `FOUR! ${bat} off ${bowl}.`, hi: `चौका! ${bat}, गेंदबाज़ ${bowl}।` });
+    }
+  }
+  return out.reverse();
 }
 
 // Partnerships and charts come from the scorecard snapshot (overRuns,

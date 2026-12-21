@@ -133,6 +133,7 @@ class Ball {
     this.countsAsBall = false,
     this.isEvent = false,
     this.shotZone,
+    this.at,
   });
 
   /// Running number across the whole match, starting at 1.
@@ -167,6 +168,11 @@ class Ball {
   /// Where the shot went, for the wagon wheel: 1 to [shotZoneCount], or null
   /// when the scorer skipped it. See [ShotZones] for the zone names.
   final int? shotZone;
+
+  /// When the ball was recorded (server time), or null for a ball that is
+  /// not saved yet. Used to find the ball in the match video. Not part of
+  /// [toMap]: the repository writes it.
+  final DateTime? at;
 
   bool get _isWideOrNoBall =>
       extra == ExtraType.wide || extra == ExtraType.noBall;
@@ -251,7 +257,16 @@ class Ball {
     countsAsBall: map['countsAsBall'] as bool? ?? false,
     isEvent: map['event'] != null,
     shotZone: ShotZones.parse(map['shotZone']),
+    at: _readTime(map['at']),
   );
+
+  /// Reads `at` given as a [DateTime] or milliseconds since 1970. The app
+  /// turns Firestore timestamps into a [DateTime] before calling [fromMap].
+  static DateTime? _readTime(Object? value) => switch (value) {
+    DateTime t => t,
+    num ms => DateTime.fromMillisecondsSinceEpoch(ms.toInt(), isUtc: true),
+    _ => null,
+  };
 
   /// A copy with some fields changed (used when the scorer edits a ball).
   Ball copyWith({
@@ -283,5 +298,6 @@ class Ball {
     countsAsBall: countsAsBall ?? this.countsAsBall,
     isEvent: isEvent,
     shotZone: clearShotZone ? null : (shotZone ?? this.shotZone),
+    at: at,
   );
 }

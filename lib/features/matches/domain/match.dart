@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cricket_app/core/data/firestore_read.dart';
 import 'package:cricket_engine/cricket_engine.dart';
 
+import 'package:cricket_app/features/streaming/domain/video_link.dart';
 import 'package:cricket_app/features/teams/domain/team.dart';
 
 // ---------------------------------------------------------------------------
@@ -78,6 +79,7 @@ class CricketMatch {
     List<InningsSummary>? inningsSummaries,
     Map<String, dynamic>? playerMatchStats,
     this.youtubeUrl = '',
+    this.streamStartAt,
     this.sponsorName = '',
     this.sponsorText = '',
     this.sponsorLogoId = '',
@@ -156,6 +158,10 @@ class CricketMatch {
   /// Per-player figures from this match, used for tournament leaderboards.
   Map<String, dynamic> playerMatchStats;
   String youtubeUrl;
+
+  /// Server time the YouTube stream started (set by the camera phone when it
+  /// goes live, or by hand), used to open each ball in the video.
+  DateTime? streamStartAt;
   String sponsorName;
   String sponsorText;
 
@@ -194,6 +200,21 @@ class CricketMatch {
   );
 
   String get title => '${teamA.name} vs ${teamB.name}';
+
+  /// Whether balls can be opened in the video.
+  bool get hasVideoLinks =>
+      streamStartAt != null && VideoLink.videoId(youtubeUrl) != null;
+
+  /// A YouTube link to [ball] in the match video, or null.
+  String? videoLinkFor(Ball ball) {
+    final second = videoSecondFor(ball);
+    return second == null ? null : VideoLink.linkAt(youtubeUrl, second);
+  }
+
+  /// Seconds into the match video where [ball] starts, or null.
+  int? videoSecondFor(Ball ball) => hasVideoLinks
+      ? VideoLink.secondFor(ballAt: ball.at, streamStartAt: streamStartAt)
+      : null;
 
   Map<String, dynamic> toMap() => {
     'code': code,
@@ -234,6 +255,8 @@ class CricketMatch {
     'inningsSummaries': inningsSummaries.map((e) => e.toMap()).toList(),
     'playerMatchStats': playerMatchStats,
     'youtubeUrl': youtubeUrl,
+    if (streamStartAt != null)
+      'streamStartAt': Timestamp.fromDate(streamStartAt!),
     'sponsorName': sponsorName,
     'sponsorText': sponsorText,
     'sponsorLogoId': sponsorLogoId,
@@ -286,6 +309,7 @@ class CricketMatch {
           .toList(),
       playerMatchStats: readMap(m['playerMatchStats']),
       youtubeUrl: m['youtubeUrl'] as String? ?? '',
+      streamStartAt: (m['streamStartAt'] as Timestamp?)?.toDate(),
       sponsorName: m['sponsorName'] as String? ?? '',
       sponsorText: m['sponsorText'] as String? ?? '',
       sponsorLogoId: m['sponsorLogoId'] as String? ?? '',

@@ -35,7 +35,7 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { matchIdFromUrl, watchMatch, esc, logoSrc } from "./live.js?v=5";
+import { matchIdFromUrl, watchMatch, esc, logoSrc } from "./live.js?v=7";
 window.__ok = true;
 const bar = document.getElementById("bar");
 const id = matchIdFromUrl();
