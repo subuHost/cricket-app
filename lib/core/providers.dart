@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:cricket_app/core/data/logo_repository.dart';
+import 'package:cricket_app/core/location/location_service.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/matches/data/match_repository.dart';
 import 'package:cricket_app/features/players/data/player_repository.dart';
@@ -57,3 +58,8 @@ extension ReadProvider on BuildContext {
   T read<T>(ProviderListenable<T> provider) =>
       ProviderScope.containerOf(this, listen: false).read(provider);
 }
+
+/// Approximate phone location for the cricket finder (Step 14).
+final locationServiceProvider = Provider<LocationService>(
+  (ref) => const LocationService(),
+);

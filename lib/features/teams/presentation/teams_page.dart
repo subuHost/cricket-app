@@ -6,6 +6,7 @@ import 'package:cricket_app/features/teams/application/team_providers.dart';
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
+import 'package:cricket_app/core/widgets/area_picker.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 import 'package:cricket_app/features/players/presentation/profile_page.dart';
 
@@ -94,6 +95,8 @@ class _NewTeamDialogState extends State<_NewTeamDialog> {
     text: AuthService.instance.profile?.city ?? '',
   );
   int _color = teamColors.first;
+  String _locality = '';
+  String _geohash5 = '';
   bool _busy = false;
 
   @override
@@ -122,6 +125,8 @@ class _NewTeamDialogState extends State<_NewTeamDialog> {
             shortName: short,
             city: _city.text,
             colorValue: _color,
+            locality: _locality,
+            geohash5: _geohash5,
           );
     });
     if (!mounted) return;
@@ -155,6 +160,15 @@ class _NewTeamDialogState extends State<_NewTeamDialog> {
               controller: _city,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(labelText: tr('City / village')),
+            ),
+            const SizedBox(height: 8),
+            AreaPicker(
+              locality: _locality,
+              geohash5: _geohash5,
+              onChanged: (l, g) => setState(() {
+                _locality = l;
+                _geohash5 = g;
+              }),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -208,9 +222,23 @@ class TeamPage extends StatelessWidget {
         if (team == null) {
           return const Scaffold(body: EmptyState('Team not found'));
         }
-        final canEdit = team.ownerId == AuthService.instance.uid;
+        final uid = AuthService.instance.uid;
+        final canEdit = team.isAdmin(uid);
         return Scaffold(
-          appBar: AppBar(title: Text(team.name)),
+          appBar: AppBar(
+            title: Text(team.name),
+            actions: [
+              if (canEdit)
+                IconButton(
+                  tooltip: tr('Team settings'),
+                  icon: const Icon(Icons.settings),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _TeamSettingsDialog(team: team),
+                  ),
+                ),
+            ],
+          ),
           floatingActionButton: canEdit
               ? FloatingActionButton.extended(
                   onPressed: () => _addPlayer(context, team),
@@ -218,7 +246,11 @@ class TeamPage extends StatelessWidget {
                   label: Text(tr('Add player')),
                 )
               : null,
-          body: _TeamPlayers(team: team, canEdit: canEdit),
+          body: _TeamPlayers(
+            team: team,
+            canEdit: canEdit,
+            isOwner: team.ownerId == uid,
+          ),
         );
       },
     );
@@ -236,10 +268,17 @@ class TeamPage extends StatelessWidget {
 }
 
 class _TeamPlayers extends StatefulWidget {
-  const _TeamPlayers({required this.team, required this.canEdit});
+  const _TeamPlayers({
+    required this.team,
+    required this.canEdit,
+    required this.isOwner,
+  });
 
   final Team team;
   final bool canEdit;
+
+  /// Only the owner makes other people admins.
+  final bool isOwner;
 
   @override
   State<_TeamPlayers> createState() => _TeamPlayersState();
@@ -268,6 +307,14 @@ class _TeamPlayersState extends State<_TeamPlayers> {
 
   Future<void> _menu(Player p, String action) async {
     final team = widget.team;
+    final repo = context.read(teamRepositoryProvider);
+    if (action == 'admin' || action == 'unadmin') {
+      await runSafely(
+        context,
+        () => repo.setAdmin(team, p.userId!, admin: action == 'admin'),
+      );
+      return;
+    }
     switch (action) {
       case 'captain':
         team.captainId = p.id;
@@ -281,10 +328,7 @@ class _TeamPlayersState extends State<_TeamPlayers> {
         if (team.viceCaptainId == p.id) team.viceCaptainId = null;
         if (team.keeperId == p.id) team.keeperId = null;
     }
-    await runSafely(
-      context,
-      () => context.read(teamRepositoryProvider).saveTeam(team),
-    );
+    await runSafely(context, () => repo.saveTeam(team));
   }
 
   @override
@@ -314,7 +358,13 @@ class _TeamPlayersState extends State<_TeamPlayers> {
                     if (team.keeperId == p.id) '(WK)',
                   ].join(' '),
                 ),
-                subtitle: Text(roleLabel(p.role)),
+                subtitle: Text(
+                  [
+                    roleLabel(p.role),
+                    if (p.userId != null && team.isAdmin(p.userId))
+                      tr('Team admin'),
+                  ].join(' · '),
+                ),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => PlayerPage(playerId: p.id)),
@@ -335,9 +385,22 @@ class _TeamPlayersState extends State<_TeamPlayers> {
                             value: 'keeper',
                             child: Text(tr('Wicket-keeper')),
                           ),
-                          const PopupMenuItem(
+                          // Only people with their own account can manage.
+                          if (widget.isOwner &&
+                              p.userId != null &&
+                              p.userId != team.ownerId)
+                            team.isAdmin(p.userId)
+                                ? PopupMenuItem(
+                                    value: 'unadmin',
+                                    child: Text(tr('Remove as team admin')),
+                                  )
+                                : PopupMenuItem(
+                                    value: 'admin',
+                                    child: Text(tr('Make team admin')),
+                                  ),
+                          PopupMenuItem(
                             value: 'remove',
-                            child: Text('Remove'),
+                            child: Text(tr('Remove')),
                           ),
                         ],
                       )
@@ -346,6 +409,76 @@ class _TeamPlayersState extends State<_TeamPlayers> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Area and "looking for players" switch, for team admins.
+class _TeamSettingsDialog extends StatefulWidget {
+  const _TeamSettingsDialog({required this.team});
+
+  final Team team;
+
+  @override
+  State<_TeamSettingsDialog> createState() => _TeamSettingsDialogState();
+}
+
+class _TeamSettingsDialogState extends State<_TeamSettingsDialog> {
+  late String _locality = widget.team.locality;
+  late String _geohash5 = widget.team.geohash5;
+  late bool _recruiting = widget.team.recruiting;
+  bool _busy = false;
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final team = widget.team
+      ..locality = _locality
+      ..geohash5 = _geohash5
+      ..recruiting = _recruiting;
+    final ok = await runSafely(
+      context,
+      () => context.read(teamRepositoryProvider).saveTeam(team),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('Team settings')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AreaPicker(
+              locality: _locality,
+              geohash5: _geohash5,
+              onChanged: (l, g) => setState(() {
+                _locality = l;
+                _geohash5 = g;
+              }),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Looking for players')),
+              subtitle: Text(
+                tr('Players nearby will see that your team is recruiting.'),
+              ),
+              value: _recruiting,
+              onChanged: (v) => setState(() => _recruiting = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Save'))),
+      ],
     );
   }
 }
