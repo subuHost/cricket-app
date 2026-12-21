@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
+import 'package:cricket_app/features/matches/data/scoring_prefs.dart';
 import 'package:cricket_app/features/matches/presentation/ball_history_page.dart';
+import 'package:cricket_app/features/matches/presentation/wagon_wheel.dart';
 import 'package:cricket_app/features/matches/presentation/revised_target_dialog.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 
@@ -43,9 +45,15 @@ class _ScoringPageState extends State<ScoringPage> {
   /// Seq of a ball sent but not yet seen in the stream (blocks double taps).
   int? _awaitingSeq;
 
+  /// Ask where each scoring shot went (wagon wheel). Saved on this phone.
+  bool _askShotZone = true;
+
   @override
   void initState() {
     super.initState();
+    ScoringPrefs.askShotZone().then((v) {
+      if (mounted) setState(() => _askShotZone = v);
+    });
     _matchSub = context
         .read(matchRepositoryProvider)
         .match(widget.matchId)
@@ -96,6 +104,29 @@ class _ScoringPageState extends State<ScoringPage> {
       appBar: AppBar(
         title: Text(m.title),
         actions: [
+          IconButton(
+            tooltip: _askShotZone
+                ? tr('Wagon wheel: on (tap to turn off)')
+                : tr('Wagon wheel: off (tap to turn on)'),
+            icon: Icon(
+              _askShotZone ? Icons.track_changes : Icons.highlight_off,
+            ),
+            onPressed: () {
+              final next = !_askShotZone;
+              setState(() => _askShotZone = next);
+              ScoringPrefs.setAskShotZone(next);
+              showMessage(
+                context,
+                next
+                    ? tr(
+                        'Wagon wheel on: you will be asked where each shot went.',
+                      )
+                    : tr(
+                        'Wagon wheel off: shots are saved without a direction.',
+                      ),
+              );
+            },
+          ),
           if (_canRevise(m, state))
             IconButton(
               tooltip: tr('Revised target'),
@@ -322,7 +353,7 @@ class _ScoringPageState extends State<ScoringPage> {
 
     return _ScoringPad(
       enabled: _awaitingSeq == null,
-      onRuns: (r) => _record(m, state, batRuns: r),
+      onRuns: (r) => _runs(m, state, r),
       onExtra: (type) => _extraDialog(m, state, type),
       onWicket: () => _wicketDialog(m, state),
       onSwap: inn.solo
@@ -407,6 +438,17 @@ class _ScoringPageState extends State<ScoringPage> {
         });
   }
 
+  /// Runs off the bat. With the wagon wheel on, asks where the shot went
+  /// first (the scorer can skip).
+  Future<void> _runs(CricketMatch m, MatchState state, int runs) async {
+    int? zone;
+    if (runs > 0 && _askShotZone) {
+      zone = await showShotZonePicker(context, runs: runs);
+      if (!mounted) return;
+    }
+    _record(m, state, batRuns: runs, shotZone: zone);
+  }
+
   void _record(
     CricketMatch m,
     MatchState state, {
@@ -414,6 +456,7 @@ class _ScoringPageState extends State<ScoringPage> {
     ExtraType extra = ExtraType.none,
     int extraRuns = 0,
     Wicket? wicket,
+    int? shotZone,
   }) {
     final inn = state.current!;
     final striker = _striker(inn)!;
@@ -431,6 +474,7 @@ class _ScoringPageState extends State<ScoringPage> {
       extraRuns: extraRuns,
       wicket: wicket,
       scorerUid: _uid,
+      shotZone: shotZone,
       penalty: switch (extra) {
         ExtraType.wide => rules.wideRuns,
         ExtraType.noBall => rules.noBallRuns,

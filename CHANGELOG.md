@@ -6,15 +6,28 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
-- Scorecard PDF: "Share scorecard PDF" in a match's share menu makes an A4
-  PDF of the full scorecard (toss, result, player of the match, batting,
-  bowling, extras, fall of wickets, sponsor, link to the live page) and opens
-  the share sheet (WhatsApp, Drive, print). Tournament PDF: the PDF button
-  on a tournament shares its points table with NRR, results and top players
-  (MVP points, most runs, most wickets). Hindi and Marathi text (names and
-  labels) is drawn by the phone so letters join correctly; English stays
-  searchable text. Made on the phone from data already loaded, so it needs
-  no server and costs no extra reads.
+- Auto commentary: every ball gets a commentary line in English and Hindi,
+  written by the scoring engine (runs, boundaries, extras, wickets with the
+  fielder and the batter's score, end of over, fifties, hundreds, hat-tricks,
+  five-wicket hauls, end of innings). The live scorecard shows the newest
+  lines; a Commentary screen shows the whole match with a "Key moments"
+  filter. The web scorecard shows the last 6 lines with an English/Hindi
+  switch. Fixing a ball fixes its commentary too.
+- Partnerships: every stand with both batters' runs and balls in the
+  scorecard (app and web), and the current partnership on the live card.
+- Charts on the match page and the web scorecard: Manhattan (runs and wickets
+  in each over), worm (both teams' totals over by over) and wagon wheel (runs
+  by part of the ground, per batter in the app).
+- Wagon wheel input: after a scoring shot the scorer taps where it went, or
+  skips. It can be turned off on the scoring screen for faster scoring.
+- Profile and team foundations for the local cricket finder (Step 14):
+  players can set their area (picked from a list of Pune areas or from the
+  phone's approximate location), skill level, age group and the kinds of
+  cricket they play, and choose to appear in player search. Only a 5 km area
+  code is saved, never an exact location, and under-18 players can never be
+  shown in search (enforced by the security rules). Teams get an area, a
+  "looking for players" switch and team admins: the owner can let other
+  players with an account manage the squad.
 - Super over: when a match is tied the scorer can play a super over (one over
   and two wickets each, the side that batted second bats first), and another
   one if the super over is tied too. Super overs are shown on the scorecard

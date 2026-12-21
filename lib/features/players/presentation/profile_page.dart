@@ -7,6 +7,7 @@ import 'package:cricket_app/app/config.dart';
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
+import 'package:cricket_app/core/widgets/area_picker.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 
 /// The signed-in person's own profile and career stats.
@@ -135,6 +136,18 @@ class PlayerProfileBody extends StatelessWidget {
             ].join(' · '),
           ),
         ),
+        if (_finderSummary(player).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final t in _finderSummary(player))
+                  Chip(label: Text(t), visualDensity: VisualDensity.compact),
+              ],
+            ),
+          ),
         if (player.battingStyle.isNotEmpty || player.bowlingStyle.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -174,6 +187,15 @@ class PlayerProfileBody extends StatelessWidget {
     );
   }
 }
+
+/// Public finder details: area, skill, age group (never a birth date) and
+/// formats.
+List<String> _finderSummary(Player p) => [
+  if (p.locality.isNotEmpty) p.locality,
+  if (p.skill != null) skillLabel(p.skill!),
+  if (p.ageGroup != null) ageGroupLabel(p.ageGroup!),
+  for (final f in p.formats) formatLabel(f),
+];
 
 class _StatGrid extends StatelessWidget {
   const _StatGrid({required this.items});
@@ -240,6 +262,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   String _batting = 'Right-hand bat';
   String _bowling = '';
   bool _busy = false;
+  // Local cricket finder (Step 14), kept on a Player so the rules for
+  // "who may appear in search" live in one place.
+  final _finder = Player(id: '', name: '');
 
   static const battingStyles = ['Right-hand bat', 'Left-hand bat'];
   static const bowlingStyles = [
@@ -264,6 +289,15 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           _role = p.role;
           if (battingStyles.contains(p.battingStyle)) _batting = p.battingStyle;
           if (bowlingStyles.contains(p.bowlingStyle)) _bowling = p.bowlingStyle;
+          _finder
+            ..locality = p.locality
+            ..geohash5 = p.geohash5
+            ..skill = p.skill
+            ..ageGroup = p.ageGroup
+            ..discoverable = p.discoverable;
+          _finder.formats
+            ..clear()
+            ..addAll(p.formats);
         });
       });
     }
@@ -289,6 +323,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         role: _role.name,
         battingStyle: _batting,
         bowlingStyle: _bowling,
+        finder: _finder.finderMap(),
       );
       appLanguage.value = _language;
     });
@@ -371,6 +406,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               ],
               onChanged: (v) => setState(() => _language = v!),
             ),
+            const SizedBox(height: 8),
+            SectionTitle(tr('Find matches near you')),
+            _FinderFields(player: _finder, onChanged: () => setState(() {})),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _busy ? null : _save,
@@ -379,6 +417,107 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Area, skill, age group, formats and the "show me in player search"
+/// switch. Edits [player] in place and calls [onChanged].
+class _FinderFields extends StatelessWidget {
+  const _FinderFields({required this.player, required this.onChanged});
+
+  final Player player;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player;
+    final minor = p.ageGroup?.isMinor ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AreaPicker(
+          locality: p.locality,
+          geohash5: p.geohash5,
+          onChanged: (locality, geohash5) {
+            p
+              ..locality = locality
+              ..geohash5 = geohash5;
+            onChanged();
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<SkillLevel?>(
+          initialValue: p.skill,
+          decoration: InputDecoration(labelText: tr('Skill level')),
+          items: [
+            DropdownMenuItem(value: null, child: Text(tr('Not set'))),
+            for (final s in SkillLevel.values)
+              DropdownMenuItem(value: s, child: Text(skillLabel(s))),
+          ],
+          onChanged: (v) {
+            p.skill = v;
+            onChanged();
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<AgeGroup?>(
+          initialValue: p.ageGroup,
+          decoration: InputDecoration(labelText: tr('Age group')),
+          items: [
+            DropdownMenuItem(value: null, child: Text(tr('Not set'))),
+            for (final a in AgeGroup.values)
+              DropdownMenuItem(value: a, child: Text(ageGroupLabel(a))),
+          ],
+          onChanged: (v) {
+            p.ageGroup = v;
+            if (v == null || v.isMinor) p.discoverable = false;
+            onChanged();
+          },
+        ),
+        const SizedBox(height: 12),
+        Text(
+          tr('Formats you play'),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final f in CricketFormat.values)
+              FilterChip(
+                label: Text(formatLabel(f)),
+                selected: p.formats.contains(f),
+                onSelected: (on) {
+                  on ? p.formats.add(f) : p.formats.remove(f);
+                  onChanged();
+                },
+              ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Show me in player search')),
+          subtitle: Text(
+            minor
+                ? tr(
+                    'Players under 18 are not shown in search. Teams can still add you.',
+                  )
+                : p.ageGroup == null
+                ? tr('Choose your age group first.')
+                : tr(
+                    'Teams near you can find you. Your phone number stays private.',
+                  ),
+          ),
+          value: p.searchable,
+          onChanged: p.ageGroup == null || minor
+              ? null
+              : (on) {
+                  p.discoverable = on;
+                  onChanged();
+                },
+        ),
+      ],
     );
   }
 }

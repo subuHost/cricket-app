@@ -26,6 +26,21 @@
   .muted { color: var(--muted); font-size: 13px; }
   .yt { display: inline-block; background: #dc2626; color: #fff; padding: 10px 14px; border-radius: 8px; text-decoration: none; font-weight: 700; }
   .sponsor { background: #fef3c7; }
+  .comm { list-style: none; margin: 0; padding: 0; }
+  .comm li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .comm li:last-child { border-bottom: 0; }
+  .comm .ov { flex: none; min-width: 36px; color: var(--muted); font-weight: 700; }
+  .comm .key { font-weight: 700; }
+  .lang { float: right; font-size: 13px; }
+  .lang button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
+  body[data-lang="hi"] .c-en, body:not([data-lang="hi"]) .c-hi { display: none; }
+  .tabs button { border: 1px solid var(--line); background: #fff; padding: 6px 12px; border-radius: 16px; margin: 0 6px 6px 0; font: inherit; cursor: pointer; }
+  .tabs button.on { background: var(--green); color: #fff; border-color: var(--green); }
+  .pship { margin: 8px 0; font-size: 13px; }
+  .pship .bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .pship .bar span:first-child { background: var(--green); } .pship .bar span:last-child { background: #f59e0b; }
+  svg text { font: 18px system-ui, sans-serif; fill: var(--muted); }
 </style>
 </head>
 <body>
@@ -48,6 +63,17 @@ window.__ok = true;
 
 const app = document.getElementById("app");
 const id = matchIdFromUrl();
+
+// Commentary language: English or Hindi, remembered on this device.
+try { if (localStorage.getItem("commentaryLang") === "hi") document.body.dataset.lang = "hi"; } catch (_) {}
+app.addEventListener("click", (e) => {
+  const btn = e.target.closest(".lang button");
+  if (!btn) return;
+  const lang = btn.dataset.lang === "hi" ? "hi" : "en";
+  document.body.dataset.lang = lang;
+  try { localStorage.setItem("commentaryLang", lang); } catch (_) {}
+  for (const b of app.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+});
 if (!id) {
   document.getElementById("title").textContent = "Live matches";
   watchLiveMatches(renderList, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
@@ -106,10 +132,22 @@ function render(m) {
       ${m.status === "live" ? `
         <div style="margin-top:10px">${bat(live.striker, true)}${bat(live.nonStriker, false)}</div>
         ${live.bowler ? `<div class="muted" style="margin-top:6px">Bowler: ${esc(live.bowler.name)} ${esc(live.bowler.figures)}</div>` : ""}
+        ${live.partnership ? `<div class="muted">Partnership: ${Number(live.partnership.runs) || 0} (${Number(live.partnership.balls) || 0})</div>` : ""}
         <div class="balls" style="margin-top:8px">${(live.thisOver || []).map(b => `<span class="${ballClass(b)}">${esc(b)}</span>`).join("")}</div>` : ""}
     </div>`;
   } else {
     html += `<div class="card">${esc(m.status === "scheduled" ? "The match has not started yet." : m.resultText)}</div>`;
+  }
+  const recent = Array.isArray(live.recent) ? live.recent : [];
+  if (recent.length) {
+    const lang = document.body.dataset.lang === "hi" ? "hi" : "en";
+    html += `<div class="card"><span class="lang">
+        <button type="button" data-lang="en" aria-pressed="${lang === "en"}">English</button>
+        <button type="button" data-lang="hi" aria-pressed="${lang === "hi"}">हिन्दी</button></span>
+      <h2>Commentary</h2><ul class="comm">
+      ${recent.map(c => `<li class="${c.key ? "key" : ""}"><span class="ov">${esc(c.over)}</span>
+        <span><span class="c-en">${esc(c.en)}</span><span class="c-hi" lang="hi">${esc(c.hi || c.en)}</span></span></li>`).join("")}
+      </ul></div>`;
   }
   if (m.tournamentId) {
     html += `<div class="card"><a href="tournament.html?t=${encodeURIComponent(m.tournamentId)}">🏆 Tournament: fixtures, points table and top players</a></div>`;
@@ -128,9 +166,106 @@ function render(m) {
       ${(inn.bowlers || []).map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.overs)}</td><td>${b.maidens}</td><td>${b.runs}</td><td><b>${b.wickets}</b></td><td>${esc(b.economy)}</td></tr>`).join("")}
       </table>
       ${(inn.fallOfWickets || []).length ? `<p class="muted">Fall of wickets: ${inn.fallOfWickets.map(esc).join(", ")}</p>` : ""}
+      ${partnershipsHtml(inn.partnerships)}
     </div>`;
   }
+  html += chartsHtml(card.innings || []);
   app.innerHTML = html;
+  app.querySelectorAll("[data-chart]").forEach((b) => b.onclick = () => { chartView.chart = b.dataset.chart; render(m); });
+  app.querySelectorAll("[data-inn]").forEach((b) => b.onclick = () => { chartView.inn = Number(b.dataset.inn); render(m); });
+}
+
+// Partnerships and charts come from the scorecard snapshot (overRuns,
+// overWickets, partnerships, wagon), so they cost no extra reads.
+const chartView = { chart: "manhattan", inn: 0 };
+const num = (v) => Number(v) || 0;
+const ints = (a) => Array.isArray(a) ? a.map(num) : [];
+const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
+
+function partnershipsHtml(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  return `<h2 style="margin-top:12px">Partnerships</h2>` + list.map((p) => `<div class="pship">
+    <div style="display:flex;justify-content:space-between"><span class="muted">${ord(num(p.wicket))} wkt</span><b>${num(p.runs)} (${num(p.balls)})${p.unbroken ? " *" : ""}</b></div>
+    <div style="display:flex;justify-content:space-between"><span>${esc(p.a)} ${num(p.aRuns)} (${num(p.aBalls)})</span><span>${p.b ? `${esc(p.b)} ${num(p.bRuns)} (${num(p.bBalls)})` : ""}</span></div>
+    <div class="bar"><span style="flex:${Math.max(1, num(p.aRuns))}"></span><span style="flex:${Math.max(1, num(p.bRuns))}"></span></div></div>`).join("");
+}
+
+function chartsHtml(all) {
+  const withCharts = all.map((inn, i) => ({ inn, i })).filter((x) => Array.isArray(x.inn.overRuns));
+  if (!withCharts.length) return "";
+  const sel = withCharts.find((x) => x.i === chartView.inn) || withCharts[0];
+  const tab = (key, label) => `<button data-chart="${key}" class="${chartView.chart === key ? "on" : ""}">${label}</button>`;
+  const innTabs = chartView.chart === "worm" ? "" : `<div class="tabs">${withCharts.map((x) =>
+    `<button data-inn="${x.i}" class="${x === sel ? "on" : ""}">${esc(x.inn.team)}</button>`).join("")}</div>`;
+  let body;
+  if (chartView.chart === "worm") body = wormSvg(withCharts.filter((x) => !x.inn.superOver).slice(0, 2).map((x) => x.inn));
+  else if (chartView.chart === "wagon") body = wagonSvg(sel.inn.wagon);
+  else body = manhattanSvg(ints(sel.inn.overRuns), ints(sel.inn.overWickets));
+  return `<div class="card"><h2>Charts</h2><div class="tabs">${tab("manhattan", "Manhattan")}${tab("worm", "Worm")}${tab("wagon", "Wagon wheel")}</div>${innTabs}${body}</div>`;
+}
+
+function manhattanSvg(runs, wkts) {
+  if (!runs.length) return "";
+  const W = 600, H = 220, top = 24, bottom = 24, h = H - top - bottom;
+  const max = Math.max(6, ...runs), slot = W / runs.length, bw = Math.max(2, slot * 0.7);
+  const every = Math.ceil(runs.length / 10);
+  let out = "";
+  runs.forEach((r, i) => {
+    const x = i * slot + (slot - bw) / 2, bh = h * r / max, y = top + h - bh;
+    out += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="#1e6f3e"/>`;
+    for (let k = 0; k < (wkts[i] || 0); k++) out += `<circle cx="${x + bw / 2}" cy="${y - 7 - k * 12}" r="5" fill="#dc2626"/>`;
+    if (runs.length <= 20 && r > 0 && !wkts[i]) out += `<text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle">${r}</text>`;
+    if (i % every === 0 || i === runs.length - 1) out += `<text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle">${i + 1}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${out}</svg><p class="muted">Runs in each over. Red dots are wickets.</p>`;
+}
+
+function wormSvg(innings) {
+  const colors = ["#1e6f3e", "#f59e0b"];
+  const totals = innings.map((inn) => { let t = 0; return [0, ...ints(inn.overRuns).map((r) => t += r)]; });
+  if (!totals.some((t) => t.length > 1)) return "";
+  const W = 600, H = 240, left = 44, top = 16, bottom = 24, w = W - left - 6, h = H - top - bottom;
+  const overs = Math.max(...totals.map((t) => t.length - 1)), max = Math.max(10, ...totals.map((t) => t[t.length - 1]));
+  const at = (o, r) => [left + w * o / overs, top + h - h * r / max];
+  let out = `<line x1="${left}" y1="${top}" x2="${left}" y2="${top + h}" stroke="#cbd5e1"/><line x1="${left}" y1="${top + h}" x2="${left + w}" y2="${top + h}" stroke="#cbd5e1"/>
+    <text x="${left - 6}" y="${top + 12}" text-anchor="end">${max}</text><text x="${left - 4}" y="${top + h}" text-anchor="end">0</text>
+    <text x="${left + w}" y="${H - 4}" text-anchor="end">${overs} ov</text>`;
+  totals.forEach((t, k) => {
+    out += `<polyline fill="none" stroke-width="2.5" stroke="${colors[k]}" points="${t.map((r, o) => at(o, r).join(",")).join(" ")}"/>`;
+    ints(innings[k].overWickets).forEach((n, i) => {
+      if (n > 0 && i + 1 < t.length) { const [x, y] = at(i + 1, t[i + 1]); out += `<circle cx="${x}" cy="${y}" r="5" fill="${colors[k]}"/>`; }
+    });
+  });
+  const legend = innings.map((inn, k) => `<span style="margin-right:14px"><span style="display:inline-block;width:10px;height:10px;background:${colors[k]}"></span> ${esc(inn.team)}</span>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${out}</svg><div class="muted">${legend}</div><p class="muted">Team total after each over. Dots are wickets.</p>`;
+}
+
+// Eight zones clockwise from straight down the ground, bowler at the top,
+// as seen from behind the keeper (same as the app).
+const ZONES = ["Long off", "Cover", "Point", "Third man", "Fine leg", "Square leg", "Mid wicket", "Long on"];
+
+function wagonSvg(rows) {
+  if (!Array.isArray(rows) || !rows.length) return `<p class="muted">No shot directions were recorded for this innings.</p>`;
+  const zones = new Array(8).fill(0);
+  for (const r of rows) ints(r.zones).slice(0, 8).forEach((v, i) => zones[i] += v);
+  const S = 300, c = S / 2, cy = c + S * 0.06, max = Math.max(1, ...zones);
+  let out = `<defs><clipPath id="fld"><circle cx="${c}" cy="${c}" r="${c}"/></clipPath></defs><circle cx="${c}" cy="${c}" r="${c}" fill="#2e7d32"/><g clip-path="url(#fld)">`;
+  for (let i = 0; i < 8; i++) {
+    const a0 = -Math.PI / 2 + i * Math.PI / 4, a1 = a0 + Math.PI / 4;
+    const p = (a) => `${c + Math.cos(a) * S},${cy + Math.sin(a) * S}`;
+    if (zones[i] > 0) out += `<polygon points="${c},${cy} ${p(a0)} ${p(a1)}" fill="#facc15" fill-opacity="${0.2 + 0.6 * zones[i] / max}"/>`;
+    out += `<line x1="${c}" y1="${cy}" x2="${c + Math.cos(a0) * S}" y2="${cy + Math.sin(a0) * S}" stroke="#ffffff88"/>`;
+  }
+  out += `</g><rect x="${c - S * 0.025}" y="${cy - S * 0.19}" width="${S * 0.05}" height="${S * 0.2}" fill="#d7c48a"/>`;
+  for (let i = 0; i < 8; i++) {
+    const m = -Math.PI / 2 + (i + 0.5) * Math.PI / 4;
+    const x = c + Math.cos(m) * c * 0.68, y = cy + Math.sin(m) * c * 0.68;
+    out += `<text x="${x}" y="${y}" text-anchor="middle" style="fill:#fff;font-size:16px;font-weight:700">${zones[i]}</text>`;
+    out += `<text x="${x}" y="${y + 13}" text-anchor="middle" style="fill:#ffffffcc;font-size:9px">${ZONES[i]}</text>`;
+  }
+  const names = rows.map((r) => esc(r.name)).join(", ");
+  return `<div style="text-align:center"><svg viewBox="0 0 ${S} ${S}" width="100%" style="max-width:320px">${out}</svg></div>
+    <p class="muted">Runs off the bat in each part of the ground (bowler at the top; names for a right-handed batter). Batters: ${names}</p>`;
 }
 </script>
 </body>

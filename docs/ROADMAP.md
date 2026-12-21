@@ -20,7 +20,7 @@ merges, its PR updates the status here.
 | 2 | Data and security: Cloud Functions own derived data, App Check, dev/prod projects | Waiting | `feat/step-2-server-data` | Blaze plan, dev Firebase project |
 | 3 | Quick match with no saved teams | Done (1.2) | merged | |
 | 4 | Super over and revised target (reduced overs, D/L-style par) | In review (1.3) | `feat/step-4-super-over` | |
-| 5 | Partnerships, wagon wheel, Manhattan and worm charts | Next | `feat/step-5-charts` | |
+| 5 | Partnerships, wagon wheel, Manhattan and worm charts | In review (1.3) | `feat/step-5-charts` | |
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
 | 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
@@ -29,7 +29,7 @@ merges, its PR updates the status here.
 | 11 | UI/UX theme and polish | To do | `feat/ui-theme` | Steps 3 to 10 |
 | 12 | Built-in live streaming (Mux) alongside YouTube | Later | `feat/live-streaming` | Blaze, Mux account |
 | 13 | Play Store public release | Later | `chore/release-*` | Real AdMob ids, contact email, dev/prod split |
-| 14 | Profile and team foundations: locality, coarse location, skill, age group, formats, search opt-in; team `admins` | To do | `feat/step-14-profile-fields` | |
+| 14 | Profile and team foundations: locality, coarse location, skill, age group, formats, search opt-in; team `admins` | In review | `claude/project-thread-a82cln` | |
 | 15 | Availability and posts: weekly availability, "need players" and "looking for a team" posts | To do | `feat/step-15-availability` | 14 |
 | 16 | Nearby search: players, teams, tournaments, grounds within X km; grounds directory; Report button | To do | `feat/step-16-nearby` | 14, 15 |
 | 17 | Requests: join a team, challenge a team (accepted challenge creates the match) | To do | `feat/step-17-requests` | 15; push alerts after Step 2 |
@@ -38,7 +38,7 @@ merges, its PR updates the status here.
 | 20 | Tournament leaderboards and certificates with a check link | Later | `feat/step-20-certificates` | 6, 9 |
 | 21 | Public player resume page and performance cards | Later | `feat/step-21-resume` | 6, 10 |
 | 22 | Locality rankings from verified matches | Later | `feat/step-22-local-rankings` | 6, 14, 18 |
-| 23 | Auto commentary (English and Hindi) and key moments | To do | `feat/step-23-commentary` | |
+| 23 | Auto commentary (English and Hindi) and key moments | In review | `feat/step-23-commentary` | |
 | 24 | Video highlights: each ball linked to its time in the YouTube stream | To do | `feat/step-24-video-links` | 23 |
 | 25 | AI match summaries in English and Hindi | Later | `feat/step-25-ai-summary` | Step 2, Blaze, AI API key |
 | 26 | Trials and academy opportunities | Later | `feat/step-26-trials` | 18, 21 |
@@ -94,18 +94,40 @@ Build order:
   (today only the chase can be cut, the owner can still edit `overs` before
   the match), and a "no result" when too few overs are possible.
 
-### Step 9: scorecard and tournament PDF (built)
-- `features/export/`: `buildScorecardPdf` and `buildTournamentPdf` (package
-  `pdf`), shared with `share_plus`. No Firestore changes.
-- The `pdf` package can't shape Devanagari, so `PdfText` draws any text with
-  letters outside Latin-1 through Flutter as a small picture (two passes:
-  collect, then draw). English text stays real text.
-- `tournaments/domain/tournament_standings.dart` works out the points table
-  and top players from the match list. The tournament screen still has its
-  own copy of this; Step 7 can switch `_PointsTableView` and `_Leaderboard`
-  to it.
-- Follow-ups: Step 20 certificates can reuse `PdfText`; super over innings
-  show with their label from the scorecard map.
+### Step 5: partnerships and charts (built)
+- Ball: optional `shotZone` (1 to 8, clockwise from straight down the ground,
+  seen from behind the keeper; names in `ShotZones` are for a right hander).
+  The scorer is asked after each scoring shot off the bat and can skip; the
+  target icon in the scoring screen turns the question off on that phone.
+- Engine: `InningsCharts.fromBalls` builds partnerships (stand per pair,
+  ended by a wicket or retirement), runs and wickets per over (Manhattan,
+  worm) and bat runs by zone per batter (wagon wheel), for every innings
+  including super overs. `MatchState.balls` keeps the replayed balls.
+- Match document: each `scorecard.innings[]` gets `overRuns`, `overWickets`,
+  `partnerships` and, once a zone is picked, `wagon` (`[{name, zones}]`,
+  because Firestore can't store a list in a list); `live.partnership` is the
+  current stand. About 4 to 5 KB more on a 20-over match; no new reads.
+- Follow-ups: batting hand on player profiles (mirror the wagon wheel labels
+  for left handers), zone for no-ball runs off the bat, a per-batter filter
+  on the web wagon wheel, and charts in the PDF export (Step 9).
+### Step 14: profile and team foundations (built)
+- Player fields `locality`, `geohash5`, `skill` (beginner, intermediate,
+  advanced), `ageGroup` (under14, under16, under18, adult, over40), `formats`
+  (tennisBall, leatherBall, boxCricket, t10, t20, longer), `discoverable`.
+  Rules: `geohash5` is empty or exactly 5 characters; `discoverable` can only
+  be true on your own profile with age group adult or over40. Search in
+  Step 16 should query `discoverable == true`. No birth date is asked.
+- Team fields `admins` (owner always included, at most 10), `recruiting`,
+  `locality`, `geohash5`. Admins edit the squad and settings; only the owner
+  changes admins or deletes. Teams without `admins` (older versions) still
+  work through `ownerId`, and the owner's next save adds the list.
+- "My teams" uses an OR query (`ownerId ==` or `admins array-contains`), so
+  admins see the team too. No composite index needed.
+- Areas: `lib/core/location/localities.dart` (Pune list with rough centres),
+  `geohash.dart`, and `LocationService` (`geolocator`, approximate location
+  permission only).
+- Follow-ups: an admin can't yet add players by an "invite" (only owners
+  pick admins from squad players who have an account); Marathi area names.
 
 ### Steps 14 to 17: Local Cricket Finder (Module 1)
 - Firestore has no distance query. Store a geohash and query a few ranges, then
@@ -135,6 +157,16 @@ Build order:
 - Commentary is generated from each ball by the engine in English and Hindi;
   keep only the last 6 lines in `matches/{id}.live.recent` so the match
   document stays small.
+- Built in Step 23: `CommentaryWriter` (engine) runs inside
+  `ScoringEngine.replay` and fills `MatchState.commentary`, one
+  `CommentaryLine` per ball with `{playerId}` / `{team:id}` placeholders,
+  resolved by `Commentary.resolve`. `live.recent` holds the 6 newest lines
+  as `{seq, over, en, hi, key}`, newest first. The app's Commentary screen
+  replays all balls (one read of the balls collection when opened). Each line
+  carries `moments` (four, six, wicket, fifty, hundred, hat-trick, five
+  wickets, end of innings) and its ball `seq`, ready for Step 24's video links.
+- Follow-ups: shot direction and fielding position need new scorer inputs;
+  more phrase variety and Marathi later.
 - Video: save `streamStartAt` on the match; a ball's video position is its
   `at` minus the stream start, opened as a YouTube link at that second. Fix the
   open follow-up where `editBalls` drops `at` first.

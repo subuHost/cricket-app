@@ -11,6 +11,16 @@ service cloud.firestore {
     function changed() { return incoming().diff(resource.data).affectedKeys(); }
     function onlyChanges(keys) { return changed().hasOnly(keys); }
 
+    // Area fields of players and teams (Step 14). A geohash is
+    // a short code for a square on the map; players may store only 5
+    // characters (about 5 km), never an exact position.
+    function validArea(d) {
+      return d.get('geohash5', '') is string
+        && d.get('geohash5', '').matches('([0-9b-hjkmnp-z]{5})?')
+        && d.get('locality', '') is string
+        && d.get('locality', '').size() <= 60;
+    }
+
     // Private profile of each signed-in person (name, phone, language).
     // Only the person can read it.
     match /users/{uid} {
@@ -65,25 +75,52 @@ service cloud.firestore {
           && before.activeScorerUid == me()
           && (playerId in before.xiA || playerId in before.xiB);
       }
+      // Finder fields (Step 14). Only the person can put themselves in
+      // player search, and never when under 18 or with no age group.
+      function validFinder() {
+        let d = incoming();
+        return validArea(d)
+          && d.get('skill', null) in [null, 'beginner', 'intermediate', 'advanced']
+          && d.get('ageGroup', null) in [null, 'under14', 'under16', 'under18', 'adult', 'over40']
+          && d.get('formats', []) is list && d.get('formats', []).size() <= 6
+          && (d.get('discoverable', false) == false
+            || (d.discoverable == true && playerId == me()
+              && d.get('ageGroup', null) in ['adult', 'over40']));
+      }
       allow get: if signedIn();
       allow list: if signedIn() && request.query.limit <= 30;
       allow create: if signedIn()
         && incoming().createdBy == me()
         && !('phone' in incoming())
-        && !('stats' in incoming());
+        && !('stats' in incoming())
+        && validFinder();
       allow update: if signedIn() && noPhone() && (
         ((playerId == me() || resource.data.createdBy == me())
-          && !changed().hasAny(['stats', 'createdBy'])) ||
+          && !changed().hasAny(['stats', 'createdBy']) && validFinder()) ||
         (onlyChanges(['stats']) && statsFromMatch())
       );
       allow delete: if signedIn() && playerId == me();
     }
 
+    // Teams are managed by their admins. `admins` was added in Step 14; teams
+    // made by older versions have only `ownerId`, who always counts as an
+    // admin. Only the owner changes the admin list or deletes the team.
     match /teams/{teamId} {
+      function adminsOf(d) { return d.get('admins', [d.ownerId]); }
+      function validTeam() {
+        let d = incoming();
+        return adminsOf(d) is list && adminsOf(d).size() <= 10
+          && d.ownerId in adminsOf(d)
+          && d.get('recruiting', false) is bool
+          && validArea(d);
+      }
       allow read: if signedIn();
-      allow create: if signedIn() && incoming().ownerId == me();
-      allow update: if signedIn() && resource.data.ownerId == me()
-        && incoming().ownerId == me();
+      allow create: if signedIn() && incoming().ownerId == me() && validTeam();
+      allow update: if signedIn()
+        && (resource.data.ownerId == me() || me() in resource.data.get('admins', []))
+        && incoming().ownerId == resource.data.ownerId
+        && (!changed().hasAny(['admins']) || resource.data.ownerId == me())
+        && validTeam();
       allow delete: if signedIn() && resource.data.ownerId == me();
     }
 

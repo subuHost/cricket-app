@@ -13,7 +13,7 @@ import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/notifications/data/notifications.dart';
 import 'package:cricket_app/features/streaming/presentation/camera_page.dart';
 import 'package:cricket_app/core/widgets/common.dart';
-import 'package:cricket_app/features/export/presentation/share_pdf.dart';
+import 'package:cricket_app/features/matches/presentation/commentary_page.dart';
 import 'package:cricket_app/features/matches/presentation/match_setup_page.dart';
 import 'package:cricket_app/features/matches/presentation/scorecard_view.dart';
 import 'package:cricket_app/features/matches/presentation/scoring_page.dart';
@@ -259,6 +259,17 @@ class _MatchPageState extends State<MatchPage> {
                   },
                   icon: const Icon(Icons.swap_horiz),
                   label: Text(tr('Take over scoring')),
+                ),
+              if (live || m.status == MatchStatus.completed)
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CommentaryPage(matchId: m.id),
+                    ),
+                  ),
+                  icon: const Icon(Icons.record_voice_over),
+                  label: Text(tr('Commentary')),
                 ),
               if ((live || m.status == MatchStatus.scheduled) && canFilm)
                 OutlinedButton.icon(
