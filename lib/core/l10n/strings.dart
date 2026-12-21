@@ -343,4 +343,17 @@ const _hi = <String, String>{
   'Create a team first': 'पहले एक टीम बनाएँ',
   'Request sent to the organiser': 'अनुरोध आयोजक को भेजा गया',
   'Knockouts': 'नॉकआउट',
+  // Video links (Step 24)
+  'Highlights': 'हाइलाइट्स',
+  'No highlights yet': 'अभी कोई हाइलाइट नहीं',
+  'Tap ▶ to watch a ball in the match video.':
+      'मैच वीडियो में गेंद देखने के लिए ▶ दबाएँ।',
+  'Could not open the video': 'वीडियो नहीं खुल सका',
+  'Video sync': 'वीडियो सिंक',
+  'The time the YouTube video started, so each ball opens at its moment in the video. The camera phone saves it when it goes live.': 'YouTube वीडियो शुरू होने का समय, ताकि हर गेंद वीडियो में अपने पल पर खुले। कैमरा फ़ोन लाइव होते ही इसे सेव करता है।',
+  'Video started at (hh:mm:ss)': 'वीडियो शुरू होने का समय (घं:मि:से)',
+  'Now': 'अभी',
+  'Clear': 'हटाएँ',
+  'If the video opens after the ball was bowled, set a later time. If it opens too early, set an earlier time.': 'अगर वीडियो गेंद फेंके जाने के बाद खुलता है, तो बाद का समय डालें। अगर बहुत पहले खुलता है, तो पहले का समय डालें।',
+  'Use a time like 16:05:30': '16:05:30 जैसा समय लिखें',
 };

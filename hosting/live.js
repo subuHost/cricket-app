@@ -1,6 +1,6 @@
 // Shared code: subscribe to one match document from Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getFirestore, doc, getDoc, onSnapshot, collection, query, where, limit, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, onSnapshot, collection, query, where, limit, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { firebaseConfig } from "./config.js?v=4";
 
 const db = getFirestore(initializeApp(firebaseConfig));
@@ -57,6 +57,53 @@ export function safeYouTubeUrl(url) {
   } catch {
     return "";
   }
+}
+
+// Video links (Step 24). Same rules as the app's VideoLink class.
+
+/** Seconds before a ball's saved time where its clip starts. */
+export const VIDEO_LEAD_SECONDS = 20;
+
+/** The YouTube video id in a watch, youtu.be, live, shorts or embed link, or "". */
+export function youTubeVideoId(url) {
+  let u;
+  try { u = new URL(String(url ?? "").trim()); } catch { return ""; }
+  if (u.protocol !== "https:") return "";
+  const host = u.hostname.toLowerCase();
+  const path = u.pathname.split("/").filter(Boolean);
+  let id = "";
+  if (host === "youtu.be") id = path[0] || "";
+  else if (host === "youtube.com" || host.endsWith(".youtube.com")) {
+    if (path.length === 1 && path[0] === "watch") id = u.searchParams.get("v") || "";
+    else if (path.length >= 2 && ["live", "shorts", "embed"].includes(path[0])) id = path[1];
+  }
+  return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : "";
+}
+
+/** Seconds into the video for a ball saved at atMs, or null. */
+export function videoSecond(atMs, startMs, lead = VIDEO_LEAD_SECONDS) {
+  if (typeof atMs !== "number" || typeof startMs !== "number") return null;
+  const gap = Math.floor((atMs - startMs) / 1000);
+  if (gap < 0) return null;
+  return gap > lead ? gap - lead : 0;
+}
+
+/** A link that opens the video at a second, or "". */
+export function videoLinkAt(url, second) {
+  const id = youTubeVideoId(url);
+  return id ? `https://www.youtube.com/watch?v=${id}&t=${second}s` : "";
+}
+
+/** "45:07" or "1:02:03". */
+export function videoClock(seconds) {
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** Every ball of a match, oldest first. Read once, when asked for. */
+export async function loadBalls(matchId) {
+  const snap = await getDocs(query(collection(db, "matches", matchId, "balls"), limit(2000)));
+  return snap.docs.map((d) => d.data()).sort((a, b) => (a.seq || 0) - (b.seq || 0));
 }
 
 export function watchTournament(id, onData, onError) {

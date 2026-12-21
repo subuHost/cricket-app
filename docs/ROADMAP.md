@@ -39,7 +39,7 @@ merges, its PR updates the status here.
 | 21 | Public player resume page and performance cards | Later | `feat/step-21-resume` | 6, 10 |
 | 22 | Locality rankings from verified matches | Later | `feat/step-22-local-rankings` | 6, 14, 18 |
 | 23 | Auto commentary (English and Hindi) and key moments | In review | `feat/step-23-commentary` | |
-| 24 | Video highlights: each ball linked to its time in the YouTube stream | To do | `feat/step-24-video-links` | 23 |
+| 24 | Video highlights: each ball linked to its time in the YouTube stream | In review | `claude/project-thread-qtllsa` | 23 |
 | 25 | AI match summaries in English and Hindi | Later | `feat/step-25-ai-summary` | Step 2, Blaze, AI API key |
 | 26 | Trials and academy opportunities | Later | `feat/step-26-trials` | 18, 21 |
 
@@ -190,9 +190,19 @@ Build order:
   wickets, end of innings) and its ball `seq`, ready for Step 24's video links.
 - Follow-ups: shot direction and fielding position need new scorer inputs;
   more phrase variety and Marathi later.
-- Video: save `streamStartAt` on the match; a ball's video position is its
-  `at` minus the stream start, opened as a YouTube link at that second. Fix the
-  open follow-up where `editBalls` drops `at` first.
+- Built in Step 24: `matches/{id}.streamStartAt` (server time) is saved by
+  the camera phone when it first goes live, and cleared when a new YouTube
+  link is saved. Owner, active scorer and approved camera can set or clear it
+  ("Video sync"). A ball's video second is its `at` minus `streamStartAt`
+  minus 20 seconds (the scorer saves a ball after it is bowled), opened as
+  `youtube.com/watch?v=<id>&t=<s>s` (`VideoLink` in
+  `features/streaming/domain`, mirrored in `hosting/live.js`). The engine's
+  `Ball` carries `at`; `editBalls` keeps it. The web page reads the balls only
+  when the viewer taps "Show video highlights".
+- Follow-ups: YouTube may open the live picture instead of the moment while
+  the stream is still live; a stream stopped and restarted on YouTube's auto
+  broadcast can make a second video (start time is kept from the first);
+  a per-ball clip share card; highlights reel export after Blaze.
 
 ### Later steps (need Blaze)
 - 18 verification: Firebase phone sign-in (SMS costs), `verified` flags set by
@@ -221,5 +231,4 @@ Build order:
   rules change because `code` is part of the match identity.
 - Matches left "live" forever if the scorer never taps Finish: auto-complete,
   plus a scheduled cleanup function after Blaze.
-- `editBalls` drops the ball's original `at` time.
 - Members and match codes are readable by any signed-in user.

@@ -12,6 +12,8 @@ import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/notifications/data/notifications.dart';
 import 'package:cricket_app/features/streaming/presentation/camera_page.dart';
+import 'package:cricket_app/features/export/presentation/share_pdf.dart';
+import 'package:cricket_app/features/streaming/presentation/video_sync.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 import 'package:cricket_app/features/matches/presentation/commentary_page.dart';
 import 'package:cricket_app/features/matches/presentation/match_setup_page.dart';
@@ -295,12 +297,29 @@ class _MatchPageState extends State<MatchPage> {
           if (m.youtubeUrl.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: OutlinedButton.icon(
-                onPressed: () => SharePlus.instance.share(
-                  ShareParams(uri: Uri.parse(m.youtubeUrl)),
-                ),
-                icon: const Icon(Icons.smart_display, color: Colors.red),
-                label: Text(tr('Watch on YouTube')),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => SharePlus.instance.share(
+                      ShareParams(uri: Uri.parse(m.youtubeUrl)),
+                    ),
+                    icon: const Icon(Icons.smart_display, color: Colors.red),
+                    label: Text(tr('Watch on YouTube')),
+                  ),
+                  // Lines up each ball with the video (Step 24).
+                  if (canFilm || isActiveScorer)
+                    OutlinedButton.icon(
+                      onPressed: () => VideoSyncDialog.show(context, m),
+                      icon: Icon(
+                        m.streamStartAt == null
+                            ? Icons.sync_problem
+                            : Icons.sync,
+                      ),
+                      label: Text(tr('Video sync')),
+                    ),
+                ],
               ),
             ),
           SponsorBanner(

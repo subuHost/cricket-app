@@ -6,6 +6,15 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Video highlights: every ball is linked to its moment in the match's
+  YouTube video. The camera phone saves when the stream started; the
+  Commentary screen shows a ▶ time on each ball and a new "Highlights" filter
+  (fours, sixes, wickets, milestones). The web scorecard has a "Video
+  highlights" card (fours, sixes and wickets, loaded only when asked) and ▶
+  links on the latest commentary. The organiser, scorer or camera phone can
+  set or nudge the start time under "Video sync" (for a stream from another
+  app, or to fix the timing).
+
 - Tournament groups and knockouts: the organiser creates fixtures as one
   league or as groups (drawn at random or in the order teams were added) and
   picks how many teams go through. Each group has its own points table with
@@ -51,6 +60,10 @@ versions follow `pubspec.yaml`.
 - Roadmap Steps 14 to 26 for the six product modules (Local Cricket Finder,
   verification, registration, commentary, video links, AI summaries) and the
   build order.
+
+### Fixed
+- Fixing a ball no longer drops the time it was first recorded.
+- Match page: restored the PDF export import lost in a merge on `main`.
 
 ## [1.2.0] - not yet released
 

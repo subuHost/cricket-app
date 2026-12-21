@@ -292,4 +292,32 @@ void main() {
       }
     });
   });
+
+  group('ball time', () {
+    const base = Ball(
+      seq: 3,
+      innings: 0,
+      strikerId: 's',
+      nonStrikerId: 'n',
+      bowlerId: 'b',
+      batRuns: 4,
+    );
+
+    test('reads the saved time and keeps it when the ball is fixed', () {
+      final at = DateTime.utc(2026, 12, 21, 10, 5);
+      final ball = Ball.fromMap({...base.toMap(), 'at': at});
+      expect(ball.at, at);
+      expect(ball.copyWith(batRuns: 6).at, at);
+      expect(
+        Ball.fromMap({...base.toMap(), 'at': at.millisecondsSinceEpoch}).at,
+        at,
+      );
+    });
+
+    test('is not written by toMap and is optional', () {
+      expect(base.toMap().containsKey('at'), isFalse);
+      expect(Ball.fromMap(base.toMap()).at, isNull);
+      expect(Ball.fromMap({...base.toMap(), 'at': 'soon'}).at, isNull);
+    });
+  });
 }

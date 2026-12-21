@@ -6,10 +6,16 @@ import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/core/widgets/common.dart';
 import 'package:cricket_app/features/matches/application/match_providers.dart';
 import 'package:cricket_app/features/matches/domain/match_scoring.dart';
+import 'package:cricket_app/features/streaming/domain/video_link.dart';
+import 'package:cricket_app/features/streaming/presentation/video_sync.dart';
+
+/// Which lines the commentary shows.
+enum _Filter { all, highlights, key }
 
 /// Ball-by-ball commentary for the whole match, newest first, in the app's
 /// language. It is written by the engine from the balls, so a ball the
-/// scorer fixes later gets a corrected line too.
+/// scorer fixes later gets a corrected line too. When the match has a
+/// YouTube video with a start time, each line opens its ball in the video.
 class CommentaryPage extends ConsumerStatefulWidget {
   const CommentaryPage({super.key, required this.matchId});
 
@@ -20,7 +26,7 @@ class CommentaryPage extends ConsumerStatefulWidget {
 }
 
 class _CommentaryPageState extends ConsumerState<CommentaryPage> {
-  bool _keyOnly = false;
+  _Filter _filter = _Filter.all;
 
   @override
   Widget build(BuildContext context) {
@@ -41,8 +47,14 @@ class _CommentaryPageState extends ConsumerState<CommentaryPage> {
     final teamNames = {m.teamA.id: m.teamA.name, m.teamB.id: m.teamB.name};
     final lines = [
       for (final line in state.commentary.reversed)
-        if (!_keyOnly || line.isKey) line,
+        if (switch (_filter) {
+          _Filter.all => true,
+          _Filter.highlights => line.moments.isNotEmpty,
+          _Filter.key => line.isKey,
+        })
+          line,
     ];
+    final ballsBySeq = {for (final b in balls) b.seq: b};
     final lang = appLanguage.value;
     final text = Theme.of(context).textTheme;
 
@@ -59,23 +71,37 @@ class _CommentaryPageState extends ConsumerState<CommentaryPage> {
         child: Wrap(
           spacing: 8,
           children: [
-            ChoiceChip(
-              label: Text(tr('All balls')),
-              selected: !_keyOnly,
-              onSelected: (_) => setState(() => _keyOnly = false),
-            ),
-            ChoiceChip(
-              label: Text(tr('Key moments')),
-              selected: _keyOnly,
-              onSelected: (_) => setState(() => _keyOnly = true),
-            ),
+            for (final (filter, label) in [
+              (_Filter.all, 'All balls'),
+              (_Filter.highlights, 'Highlights'),
+              (_Filter.key, 'Key moments'),
+            ])
+              ChoiceChip(
+                label: Text(tr(label)),
+                selected: _filter == filter,
+                onSelected: (_) => setState(() => _filter = filter),
+              ),
           ],
         ),
       ),
+      if (m.hasVideoLinks)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Text(
+            tr('Tap ▶ to watch a ball in the match video.'),
+            style: text.bodySmall,
+          ),
+        ),
     ];
     if (lines.isEmpty) {
       children.add(
-        EmptyState(tr(_keyOnly ? 'No key moments yet' : 'No balls yet')),
+        EmptyState(
+          tr(switch (_filter) {
+            _Filter.all => 'No balls yet',
+            _Filter.highlights => 'No highlights yet',
+            _Filter.key => 'No key moments yet',
+          }),
+        ),
       );
     }
     int? lastInnings;
@@ -89,12 +115,17 @@ class _CommentaryPageState extends ConsumerState<CommentaryPage> {
           ),
         );
       }
+      final ball = ballsBySeq[line.seq];
+      final second = ball == null ? null : m.videoSecondFor(ball);
+      final link = ball == null ? null : m.videoLinkFor(ball);
       children.add(
         CommentaryTile(
           over: line.over,
           text: Commentary.resolve(line.text(lang), m.playerNames, teamNames),
           isKey: line.isKey,
           highlight: line.moments.isNotEmpty,
+          videoTime: second == null ? null : VideoLink.clock(second),
+          onPlay: link == null ? null : () => openVideoLink(context, link),
         ),
       );
     }
@@ -114,6 +145,8 @@ class CommentaryTile extends StatelessWidget {
     required this.text,
     this.isKey = false,
     this.highlight = false,
+    this.videoTime,
+    this.onPlay,
   });
 
   final String over;
@@ -122,6 +155,11 @@ class CommentaryTile extends StatelessWidget {
 
   /// Fours and sixes: shown in colour but not bold.
   final bool highlight;
+
+  /// Where this ball is in the match video ("1:02:03"), shown with a play
+  /// button when [onPlay] is set.
+  final String? videoTime;
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +179,13 @@ class CommentaryTile extends StatelessWidget {
         text,
         style: isKey ? const TextStyle(fontWeight: FontWeight.bold) : null,
       ),
+      trailing: onPlay == null
+          ? null
+          : TextButton.icon(
+              onPressed: onPlay,
+              icon: const Icon(Icons.play_circle, color: Colors.red),
+              label: Text(videoTime ?? ''),
+            ),
     );
   }
 }

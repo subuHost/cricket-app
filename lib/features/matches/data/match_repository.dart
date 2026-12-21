@@ -194,6 +194,21 @@ class MatchRepository {
     });
   }
 
+  /// Saves when the match video started (server time now), unless it is
+  /// already set. Called by the camera phone when it goes live.
+  Future<void> markStreamStarted(String matchId) =>
+      _db.runTransaction((tx) async {
+        final ref = _matches.doc(matchId);
+        final fresh = await tx.get(ref);
+        if (fresh.data()?['streamStartAt'] != null) return;
+        tx.update(ref, {'streamStartAt': FieldValue.serverTimestamp()});
+      });
+
+  /// Sets (or clears, with null) when the match video started.
+  Future<void> setStreamStart(String matchId, DateTime? at) => _matches
+      .doc(matchId)
+      .update({'streamStartAt': at == null ? null : Timestamp.fromDate(at)});
+
   Future<void> updateMatchFields(String matchId, Map<String, dynamic> data) =>
       _matches.doc(matchId).update(data);
 
@@ -241,9 +256,15 @@ class MatchRepository {
       .snapshots()
       .map(
         (s) =>
-            s.docs.map((d) => Ball.fromMap(d.data())).toList()
+            s.docs.map((d) => _ballFrom(d.data())).toList()
               ..sort((a, b) => a.seq.compareTo(b.seq)),
       );
+
+  /// A ball with its saved time (`at`) as a [DateTime] for the engine.
+  static Ball _ballFrom(Map<String, dynamic> data) {
+    final at = data['at'];
+    return Ball.fromMap({...data, 'at': at is Timestamp ? at.toDate() : null});
+  }
 
   /// Records one ball and refreshes the live score on the match document.
   ///
@@ -261,7 +282,8 @@ class MatchRepository {
     await batch.commit();
   }
 
-  /// Replaces balls already recorded (the scorer fixed a mistake).
+  /// Replaces balls already recorded (the scorer fixed a mistake). Each ball
+  /// keeps the time it was first saved, so its video link still works.
   Future<void> editBalls(
     CricketMatch m,
     List<Ball> balls,
@@ -271,6 +293,7 @@ class MatchRepository {
     for (final ball in balls) {
       batch.set(_matches.doc(m.id).collection('balls').doc(ball.docId), {
         ...ball.toMap(),
+        if (ball.at != null) 'at': Timestamp.fromDate(ball.at!),
         'editedAt': FieldValue.serverTimestamp(),
         'editedBy': _uid,
       });

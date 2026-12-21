@@ -210,11 +210,23 @@ class _CameraPageState extends State<CameraPage> {
       _busy = true;
       _error = null;
     });
+    final matches = context.read(matchRepositoryProvider);
     try {
       if (state == StreamSessionReadyState.closed) {
         await session.setVideoSize(width: 1280, height: 720);
         await session.connect();
         Analytics.log('stream_started');
+        // The video's start time, so each ball can open at its moment in
+        // the video. Kept when the stream is stopped and started again.
+        if (_match?.streamStartAt == null) {
+          unawaited(
+            matches
+                .markStreamStarted(widget.matchId)
+                .catchError(
+                  (Object e) => debugPrint('Could not save video start: $e'),
+                ),
+          );
+        }
       } else {
         await session.close();
       }
@@ -240,7 +252,11 @@ class _CameraPageState extends State<CameraPage> {
         streamKey: yt.streamKey,
       );
       await settings.save(m.id);
-      await matches.updateMatchFields(m.id, {'youtubeUrl': yt.watchUrl});
+      // A new video: its start time is saved when this phone goes live.
+      await matches.updateMatchFields(m.id, {
+        'youtubeUrl': yt.watchUrl,
+        'streamStartAt': null,
+      });
       _settings = settings;
     });
     if (!mounted) return;
@@ -301,12 +317,17 @@ class _CameraPageState extends State<CameraPage> {
         streamKey: key.text.trim(),
       );
       await settings.save(widget.matchId);
-      if (mounted && link.text.trim().isNotEmpty) {
+      final newLink = link.text.trim();
+      if (mounted &&
+          newLink.isNotEmpty &&
+          newLink != (_match?.youtubeUrl ?? '')) {
         await runSafely(
           context,
+          // A different video: its start time is saved when this phone goes
+          // live (or the organiser sets it under "Video sync").
           () => context.read(matchRepositoryProvider).updateMatchFields(
             widget.matchId,
-            {'youtubeUrl': link.text.trim()},
+            {'youtubeUrl': newLink, 'streamStartAt': null},
           ),
         );
       }

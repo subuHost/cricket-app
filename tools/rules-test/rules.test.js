@@ -10,7 +10,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, or, query,
-  setDoc, updateDoc, where, writeBatch, increment,
+  serverTimestamp, setDoc, updateDoc, where, writeBatch, increment,
 } from "firebase/firestore";
 
 let env;
@@ -179,6 +179,35 @@ describe("matches", () => {
     await seed((s) => setDoc(doc(s, "matches", "m1"), liveMatch()));
     await assertFails(updateDoc(doc(db(OWNER), "matches", "m1"), { youtubeUrl: "javascript:alert(1)" }));
     await assertSucceeds(updateDoc(doc(db(OWNER), "matches", "m1"), { youtubeUrl: "https://youtu.be/abc" }));
+  });
+
+  test("the camera phone, scorer and owner save when the video started", async () => {
+    await seed(async (s) => {
+      await setDoc(doc(s, "matches", "m1"), liveMatch());
+      await setDoc(doc(s, "matches/m1/members", "cam"), { name: "C", role: "camera", approved: true });
+      await setDoc(doc(s, "matches/m1/members", "pending"), { name: "P", role: "camera", approved: false });
+    });
+    const at = new Date("2026-12-21T10:00:00Z");
+    await assertSucceeds(updateDoc(doc(db("cam"), "matches", "m1"), { streamStartAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db("cam"), "matches", "m1"),
+      { youtubeUrl: "https://www.youtube.com/watch?v=abcdefghijk", streamStartAt: null }));
+    await assertFails(updateDoc(doc(db("cam"), "matches", "m1"), { streamStartAt: at, sponsorName: "Me" }));
+    await assertFails(updateDoc(doc(db("pending"), "matches", "m1"), { streamStartAt: at }));
+    await assertSucceeds(updateDoc(doc(db(SCORER), "matches", "m1"), { streamStartAt: at }));
+    await assertSucceeds(updateDoc(doc(db(OWNER), "matches", "m1"), { streamStartAt: null }));
+    await assertFails(updateDoc(doc(db(OWNER), "matches", "m1"), { streamStartAt: "10:00" }));
+    await assertFails(updateDoc(doc(db(OWNER), "matches", "m1"), { streamStartAt: 1766311200000 }));
+    await assertFails(updateDoc(doc(db(STRANGER), "matches", "m1"), { streamStartAt: at }));
+  });
+
+  test("a fixed ball keeps the time it was first saved", async () => {
+    const at = new Date("2026-12-21T10:05:00Z");
+    await seed(async (s) => {
+      await setDoc(doc(s, "matches", "m1"), liveMatch());
+      await setDoc(doc(s, "matches/m1/balls", "00001"), { seq: 1, innings: 0, batRuns: 1, at });
+    });
+    await assertSucceeds(setDoc(doc(db(SCORER), "matches/m1/balls", "00001"),
+      { seq: 1, innings: 0, batRuns: 4, at, editedAt: serverTimestamp(), editedBy: SCORER }));
   });
 
   test("an approved helper takes over scoring", async () => {
