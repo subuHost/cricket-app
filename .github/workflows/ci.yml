@@ -15,14 +15,13 @@ jobs:
           channel: stable
           cache: true
       - name: Install packages
-        run: flutter pub get
+        run: |
+          flutter pub get
+          (cd packages/cricket_engine && dart pub get)
       - name: Analyze app
         run: flutter analyze
       - name: Test app
         run: flutter test
       - name: Test scoring engine
         working-directory: packages/cricket_engine
-        run: |
-          dart pub get
-          dart analyze
-          dart test
+        run: dart test
