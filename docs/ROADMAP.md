@@ -22,7 +22,7 @@ merges, its PR updates the status here.
 | 4 | Super over and revised target (reduced overs, D/L-style par) | In review (1.3) | `feat/step-4-super-over` | |
 | 5 | Partnerships, wagon wheel, Manhattan and worm charts | In review (1.3) | `feat/step-5-charts` | |
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
-| 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
+| 7 | Tournaments: groups, knockouts, points table and NRR | In review (1.4) | `claude/project-thread-xl5hvw` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
 | 9 | Export scorecard and tournament PDF | To do | `feat/step-9-pdf` | |
 | 10 | Player and team photos, team logos | To do | `feat/step-10-photos` | Blaze (Storage) |
@@ -148,6 +148,29 @@ Build order:
   numbers. Expired posts are hidden by query; cleanup function after Blaze.
 - Indexes: posts by type, geohash and date; grounds by geohash.
 
+### Step 7: groups and knockouts (built)
+- Tournament document (add-only fields): `groups` (`[{name, teamIds}]`, empty
+  for one league), `qualifiersPerGroup` (0 = no knockouts), `knockoutSeeds`
+  (team ids, best seed first, saved when the organiser starts the knockouts).
+- Match document: `group` ("A") for group matches; knockout matches have
+  `stage: "knockout"`, `koRound` (1 = first round) and `koSlot`. Knockout
+  matches are left out of the points table.
+- Engine `stages.dart`: `drawGroups` (snake seeding, or a random draw),
+  `groupFixtures`, `knockoutSeeds` (all group winners above all runners-up,
+  then points and NRR, so two groups give A1 v B2 and B1 v A2) and
+  `Knockout.bracket` (top seeds get byes; with no result the higher seed goes
+  through). The web page repeats the bracket logic in `hosting/live.js`.
+- Knockout matches are created round by round, once both teams are known, so
+  a match never has an unknown team.
+- Entries: `tournaments/{id}/entries/{teamId}` (`teamName`, `shortName`,
+  `ownerId`, `status` applied, approved or rejected). A team owner applies
+  from the tournament's Teams tab; the organiser approves, which also adds the
+  team to `teamIds` in the same batch. The share link is the invite.
+- Follow-ups: matches still get a code when created (codes are part of the
+  match identity in the rules); third-place match; let the organiser swap
+  teams between groups or edit seeds; with three groups two teams from the
+  same group can meet in the first knockout round.
+
 ### Step 19: tournament registration
 - `tournaments/{id}/entries/{teamId}` with `status` (applied, approved).
   Extends Step 7's entries and invites with a public sign-up form. No fee fields
@@ -193,9 +216,9 @@ Build order:
   move `fromDoc`/`toMap` into `data/*_mapper.dart` when a feature is touched.
 - `AuthService.instance` and `Notifications.instance` singletons are still used
   directly; move to providers when touching those screens.
-- `generateRoundRobin`: one code query per fixture and a 500-write batch limit;
-  replace with stages in Step 7 and create codes when a match starts.
-- Tournaments can only add the organiser's own teams (entries/invites in Step 7).
+- Tournament fixtures still look up one match code per match (now in
+  parallel and in batches of 400); creating codes when a match starts needs a
+  rules change because `code` is part of the match identity.
 - Matches left "live" forever if the scorer never taps Finish: auto-complete,
   plus a scheduled cleanup function after Blaze.
 - `editBalls` drops the ball's original `at` time.

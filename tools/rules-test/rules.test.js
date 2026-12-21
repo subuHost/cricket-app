@@ -9,10 +9,8 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, limit, or, query, setDoc,
-  updateDoc, where, writeBatch, increment,
-  collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, where,
-  writeBatch, increment, deleteDoc, arrayUnion,
+  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, or, query,
+  setDoc, updateDoc, where, writeBatch, increment,
 } from "firebase/firestore";
 
 let env;
