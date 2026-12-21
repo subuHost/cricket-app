@@ -9,3 +9,9 @@ final tournamentMatchesProvider = StreamProvider.autoDispose
           .watch(tournamentRepositoryProvider)
           .tournamentMatches(tournamentId),
     );
+
+final tournamentEntriesProvider = StreamProvider.autoDispose
+    .family<List<TournamentEntry>, String>(
+      (ref, tournamentId) =>
+          ref.watch(tournamentRepositoryProvider).entries(tournamentId),
+    );

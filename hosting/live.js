@@ -81,6 +81,7 @@ export function pointsTable(teamIds, matches) {
   };
   (teamIds || []).forEach(row);
   for (const m of matches) {
+    if (m.stage === "knockout") continue;
     const done = m.status === "completed" && (m.inningsSummaries || []).length;
     if (!done && m.status !== "abandoned") continue;
     const a = row(m.teamA?.id), b = row(m.teamB?.id);
@@ -103,6 +104,72 @@ export function pointsTable(teamIds, matches) {
     ...r, nrr: r.bf && r.bb ? r.rf * 6 / r.bf - r.ra * 6 / r.bb : 0,
   }));
   return list.sort((x, y) => y.pts - x.pts || y.nrr - x.nrr);
+}
+
+/**
+ * One points table per group (or one for a league), as [{ name, rows }].
+ * Same rules as the app's TournamentStages.
+ */
+export function groupTables(tournament, matches) {
+  const groups = (tournament.groups || []).length ? tournament.groups : [{ name: "", teamIds: tournament.teamIds || [] }];
+  if (groups.length === 1) return [{ name: groups[0].name, rows: pointsTable(groups[0].teamIds, matches) }];
+  return groups.map((g) => ({ name: g.name, rows: pointsTable(g.teamIds, matches.filter((m) => m.group === g.name)) }));
+}
+
+/** Seed numbers in bracket order: 4 teams give 1 4 2 3, so 1 and 2 meet only in the final. */
+function seedOrder(size) {
+  let order = [1];
+  while (order.length < size) {
+    const n = order.length * 2;
+    order = order.flatMap((s) => [s, n + 1 - s]);
+  }
+  return order;
+}
+
+/** English name of a knockout round. */
+export function roundName(round, totalRounds) {
+  const teams = 2 ** (totalRounds - round + 1);
+  return teams === 2 ? "Final" : teams === 4 ? "Semi-final" : teams === 8 ? "Quarter-final" : `Round of ${teams}`;
+}
+
+/**
+ * The knockout bracket as rounds of ties { round, slot, a, b, winner, bye, match },
+ * from the tournament's knockoutSeeds and its knockout matches. Same rules as
+ * the engine: top seeds get byes; with no result the higher seed goes through.
+ */
+export function knockoutBracket(seeds, matches) {
+  seeds = seeds || [];
+  if (seeds.length < 2) return [];
+  const rank = new Map(seeds.map((id, i) => [id, i]));
+  const byKey = new Map(matches.filter((m) => m.stage === "knockout").map((m) => [`${m.koRound}:${m.koSlot}`, m]));
+  let size = 1;
+  while (size < seeds.length) size *= 2;
+  let entrants = seedOrder(size).map((s) => (s <= seeds.length ? seeds[s - 1] : null));
+  const rounds = [];
+  for (let round = 1; entrants.length > 1; round++) {
+    const ties = [], next = [];
+    for (let slot = 0; slot < entrants.length / 2; slot++) {
+      let a = entrants[slot * 2], b = entrants[slot * 2 + 1];
+      if (round === 1 && (a == null || b == null)) {
+        const team = a ?? b;
+        ties.push({ round, slot, a: team, b: null, winner: team, bye: true });
+        next.push(team);
+        continue;
+      }
+      if (a != null && b != null && rank.get(b) < rank.get(a)) [a, b] = [b, a];
+      const match = byKey.get(`${round}:${slot}`);
+      let winner = null;
+      if (a != null && b != null && match && (match.status === "completed" || match.status === "abandoned")) {
+        const w = match.status === "completed" ? match.winnerTeamId : null;
+        winner = w === a || w === b ? w : a;
+      }
+      ties.push({ round, slot, a, b, winner, bye: false, match });
+      next.push(winner);
+    }
+    rounds.push(ties);
+    entrants = next;
+  }
+  return rounds;
 }
 
 /** Totals per player across finished matches: runs, wickets, MVP points, awards. */

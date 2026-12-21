@@ -11,6 +11,8 @@ import {
 import {
   collection, deleteDoc, doc, getDoc, getDocs, limit, or, query, setDoc,
   updateDoc, where, writeBatch, increment,
+  collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, where,
+  writeBatch, increment, deleteDoc, arrayUnion,
 } from "firebase/firestore";
 
 let env;
@@ -197,6 +199,56 @@ describe("matches", () => {
     const me = db(STRANGER);
     await assertFails(setDoc(doc(me, "matches/m1/members", STRANGER), { name: "S", role: "scorer", approved: true }));
     await assertSucceeds(setDoc(doc(me, "matches/m1/members", STRANGER), { name: "S", role: "scorer", approved: false }));
+  });
+});
+
+describe("tournament entries", () => {
+  const entry = (extra = {}) => ({ teamId: "T2", teamName: "Kothrud XI", shortName: "KXI", ownerId: STRANGER, status: "applied", ...extra });
+  const setup = () => seed(async (s) => {
+    await setDoc(doc(s, "tournaments", "t1"), { ownerId: OWNER, teamIds: ["T1"] });
+    await setDoc(doc(s, "teams", "T1"), { ownerId: OWNER, name: "Owner XI" });
+    await setDoc(doc(s, "teams", "T2"), { ownerId: STRANGER, name: "Kothrud XI" });
+  });
+
+  test("a team's owner applies with their own team only", async () => {
+    await setup();
+    const me = db(STRANGER);
+    await assertFails(setDoc(doc(me, "tournaments/t1/entries", "T1"), entry({ teamId: "T1" })), "not their team");
+    await assertFails(setDoc(doc(me, "tournaments/t1/entries", "T2"), entry({ status: "approved" })), "can't approve themselves");
+    await assertFails(setDoc(doc(me, "tournaments/t1/entries", "T2"), entry({ teamId: "T3" })), "id must match");
+    await assertFails(setDoc(doc(me, "tournaments/t1/entries", "T2"), entry({ fee: 100 })), "no extra fields");
+    await assertFails(setDoc(doc(db(null), "tournaments/t1/entries", "T2"), entry()));
+    await assertSucceeds(setDoc(doc(me, "tournaments/t1/entries", "T2"), entry()));
+    await assertSucceeds(getDocs(query(collection(me, "tournaments/t1/entries"), limit(200))));
+  });
+
+  test("only the organiser approves, and the team joins in the same write", async () => {
+    await setup();
+    await seed((s) => setDoc(doc(s, "tournaments/t1/entries", "T2"), entry()));
+    await assertFails(updateDoc(doc(db(STRANGER), "tournaments/t1/entries", "T2"), { status: "approved" }));
+    await assertFails(updateDoc(doc(db(STRANGER), "tournaments", "t1"), { teamIds: arrayUnion("T2") }));
+    await assertFails(updateDoc(doc(db(OWNER), "tournaments/t1/entries", "T2"), { status: "paid" }));
+    await assertFails(updateDoc(doc(db(OWNER), "tournaments/t1/entries", "T2"), { teamName: "Other" }));
+    const me = db(OWNER);
+    const b = writeBatch(me);
+    b.update(doc(me, "tournaments/t1/entries", "T2"), { status: "approved" });
+    b.update(doc(me, "tournaments", "t1"), { teamIds: arrayUnion("T2") });
+    await assertSucceeds(b.commit());
+  });
+
+  test("the applicant withdraws; strangers can't remove entries", async () => {
+    await setup();
+    await seed((s) => setDoc(doc(s, "tournaments/t1/entries", "T2"), entry()));
+    await assertFails(deleteDoc(doc(db("someone"), "tournaments/t1/entries", "T2")));
+    await assertSucceeds(deleteDoc(doc(db(STRANGER), "tournaments/t1/entries", "T2")));
+  });
+
+  test("the organiser saves groups and knockout seeds", async () => {
+    await setup();
+    await assertSucceeds(updateDoc(doc(db(OWNER), "tournaments", "t1"), {
+      groups: [{ name: "A", teamIds: ["T1"] }], qualifiersPerGroup: 2, knockoutSeeds: ["T1", "T2"],
+    }));
+    await assertFails(updateDoc(doc(db(STRANGER), "tournaments", "t1"), { knockoutSeeds: [] }));
   });
 });
 

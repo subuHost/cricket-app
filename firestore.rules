@@ -130,6 +130,28 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.ownerId == me()
         && incoming().ownerId == me();
       allow delete: if signedIn() && resource.data.ownerId == me();
+
+      // Teams ask to play (added in 1.4). The team's owner applies with one of
+      // their own teams; the organiser approves or rejects, and approving
+      // adds the team to the tournament's teamIds in the same batch.
+      match /entries/{teamId} {
+        function isOrganiser() {
+          return get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == me();
+        }
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && incoming().keys().hasOnly(['teamId', 'teamName', 'shortName', 'ownerId', 'status', 'createdAt'])
+          && incoming().teamId == teamId
+          && incoming().ownerId == me()
+          && incoming().status == 'applied'
+          && incoming().teamName is string && incoming().teamName.size() <= 80
+          && incoming().get('shortName', '') is string && incoming().get('shortName', '').size() <= 12
+          && get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == me();
+        allow update: if signedIn() && isOrganiser()
+          && onlyChanges(['status'])
+          && incoming().status in ['approved', 'rejected'];
+        allow delete: if signedIn() && (resource.data.ownerId == me() || isOrganiser());
+      }
     }
 
     // Sponsor and team logos (small PNGs). Stored once and referenced by id,
