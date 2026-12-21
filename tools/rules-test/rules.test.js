@@ -153,6 +153,21 @@ describe("matches", () => {
     await assertFails(updateDoc(doc(me, "matches", "m1"), { sponsorName: "Me" }));
   });
 
+  test("the scorer starts a super over and revises the target", async () => {
+    await seed((s) => setDoc(doc(s, "matches", "m1"), liveMatch({ overs: 20 })));
+    const me = db(SCORER);
+    const ref = doc(me, "matches", "m1");
+    await assertSucceeds(updateDoc(ref, { inningsStarted: 3, secondInningsStarted: true }));
+    await assertSucceeds(updateDoc(ref, { revisedOvers: 12, revisedTarget: 98 }));
+    await assertSucceeds(updateDoc(ref, { revisedOvers: null, revisedTarget: null }));
+    await assertFails(updateDoc(ref, { revisedOvers: 25 }), "longer than the match");
+    await assertFails(updateDoc(ref, { revisedOvers: 0 }));
+    await assertFails(updateDoc(ref, { revisedTarget: 0 }));
+    await assertFails(updateDoc(ref, { revisedTarget: "98" }));
+    await assertFails(updateDoc(ref, { inningsStarted: 99 }));
+    await assertFails(updateDoc(doc(db(STRANGER), "matches", "m1"), { revisedTarget: 1 }));
+  });
+
   test("the owner can't change the match's identity", async () => {
     await seed((s) => setDoc(doc(s, "matches", "m1"), liveMatch()));
     await assertFails(updateDoc(doc(db(OWNER), "matches", "m1"), { tournamentId: "t9" }));
