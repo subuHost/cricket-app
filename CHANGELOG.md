@@ -8,6 +8,9 @@ versions follow `pubspec.yaml`.
 ### Added
 - Development workflow (`docs/WORKFLOW.md`), roadmap (`docs/ROADMAP.md`),
   `CLAUDE.md`, pull request template and this changelog.
+- Roadmap Steps 14 to 26 for the six product modules (Local Cricket Finder,
+  verification, registration, commentary, video links, AI summaries) and the
+  build order.
 
 ## [1.2.0] - not yet released
 

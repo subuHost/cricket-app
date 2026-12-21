@@ -29,6 +29,54 @@ merges, its PR updates the status here.
 | 11 | UI/UX theme and polish | To do | `feat/ui-theme` | Steps 3 to 10 |
 | 12 | Built-in live streaming (Mux) alongside YouTube | Later | `feat/live-streaming` | Blaze, Mux account |
 | 13 | Play Store public release | Later | `chore/release-*` | Real AdMob ids, contact email, dev/prod split |
+| 14 | Profile and team foundations: locality, coarse location, skill, age group, formats, search opt-in; team `admins` | To do | `feat/step-14-profile-fields` | |
+| 15 | Availability and posts: weekly availability, "need players" and "looking for a team" posts | To do | `feat/step-15-availability` | 14 |
+| 16 | Nearby search: players, teams, tournaments, grounds within X km; grounds directory; Report button | To do | `feat/step-16-nearby` | 14, 15 |
+| 17 | Requests: join a team, challenge a team (accepted challenge creates the match) | To do | `feat/step-17-requests` | 15; push alerts after Step 2 |
+| 18 | Verification: phone-verified players, verified organisers, results confirmed by both captains | Later | `feat/step-18-verification` | Step 2, Blaze (SMS) |
+| 19 | Tournament online registration (no fees yet) | To do | `feat/step-19-registration` | 7 |
+| 20 | Tournament leaderboards and certificates with a check link | Later | `feat/step-20-certificates` | 6, 9 |
+| 21 | Public player resume page and performance cards | Later | `feat/step-21-resume` | 6, 10 |
+| 22 | Locality rankings from verified matches | Later | `feat/step-22-local-rankings` | 6, 14, 18 |
+| 23 | Auto commentary (English and Hindi) and key moments | To do | `feat/step-23-commentary` | |
+| 24 | Video highlights: each ball linked to its time in the YouTube stream | To do | `feat/step-24-video-links` | 23 |
+| 25 | AI match summaries in English and Hindi | Later | `feat/step-25-ai-summary` | Step 2, Blaze, AI API key |
+| 26 | Trials and academy opportunities | Later | `feat/step-26-trials` | 18, 21 |
+
+## Product modules and build order (decided December 2026)
+
+The owner's six product modules map onto the steps above. Module 5 is not
+defined yet and is skipped for now. Full feature map and design:
+https://claude.ai/artifact/6WmbdPHTbSA8JPrrXL4cXk
+
+| Module | Already built | Steps |
+|---|---|---|
+| 1 Local Cricket Finder | Tournament city and date only | 14, 15, 16, 17 |
+| 2 Player and team management | Stats, squads, captain, playing XI | 2, 6, 8, 14, 15, 17, 18 |
+| 3 Tournament management | Create, round robin, points table and NRR, sponsors, web page | 6, 7, 9, 19, 20 |
+| 4 Player career and recognition | Player of the match, share card | 6, 9, 18, 21, 22, 24, 26 |
+| 6 Live match experience | Ball-by-ball, live sharing, scorecard, YouTube streaming | 5, 12, 23, 24, 25 |
+
+Decisions:
+- **Easy, free-plan steps first.** Build everything that works on Spark, then
+  move to Blaze for the server steps.
+- **No payments for now.** Tournament registration (19) has no entry fees.
+  Later option: UPI pay link with manual tracking, then a payment gateway once
+  there is a registered business.
+- **Minors stay out of nearby search.** Under-18 players never appear in
+  player search; teams can still add them. Public profiles show an age group;
+  a birth date, if asked, stays in `users/{uid}`.
+- **Pune first.** The finder launches in Pune, with grounds and tournaments
+  added by hand.
+- No Aadhaar or ID uploads for verification.
+
+Build order:
+1. Spark, now: 4 (in progress), 5, 7, 9, 23, 24, 14, 15, 16, 17 (in-app
+   requests list), 19. Step 14 merges before Step 6 starts (both touch
+   players and teams).
+2. Switch to Blaze: 2, 6, 8, 10, push alerts for 17.
+3. 11 (UI polish), 13 (release).
+4. 18, 20, 21, 22, 25, 12, 26.
 
 ## Step notes
 
@@ -44,6 +92,46 @@ merges, its PR updates the status here.
 - `hosting/live.js` duplicates points-table/NRR logic from
   `packages/cricket_engine/lib/src/points_table.dart`; NRR must use revised
   overs in both.
+
+### Steps 14 to 17: Local Cricket Finder (Module 1)
+- Firestore has no distance query. Store a geohash and query a few ranges, then
+  drop far results on the phone (Firebase "geo queries" guide;
+  `geoflutterfire_plus` or a small helper).
+- Privacy: players store only a 5-character geohash (about 5 km square) and a
+  locality name, never exact GPS. Grounds and venues store exact points.
+  Players appear only if `discoverable` is on and they are not under 18.
+- Location from `geolocator` (Android permission) or a locality picked from a
+  list.
+- New fields (add only, old versions ignore them): `players.locality`,
+  `geohash5`, `skill`, `ageGroup`, `formats`, `discoverable`, `availability`;
+  `teams.admins`, `recruiting`, `locality`, `geohash5`. Team rules move from
+  `ownerId` to `admins` while still accepting `ownerId` for old versions.
+- New collections: `posts/{id}` (type, geohash5, date, slot, format, skill,
+  `expiresAt`), `posts/{id}/replies/{uid}`, `teams/{id}/joinRequests/{uid}`,
+  `grounds/{id}`, `reports/{id}`. Contact only through replies, never phone
+  numbers. Expired posts are hidden by query; cleanup function after Blaze.
+- Indexes: posts by type, geohash and date; grounds by geohash.
+
+### Step 19: tournament registration
+- `tournaments/{id}/entries/{teamId}` with `status` (applied, approved).
+  Extends Step 7's entries and invites with a public sign-up form. No fee fields
+  until payments are decided.
+
+### Steps 23 and 24: commentary and video links
+- Commentary is generated from each ball by the engine in English and Hindi;
+  keep only the last 6 lines in `matches/{id}.live.recent` so the match
+  document stays small.
+- Video: save `streamStartAt` on the match; a ball's video position is its
+  `at` minus the stream start, opened as a YouTube link at that second. Fix the
+  open follow-up where `editBalls` drops `at` first.
+
+### Later steps (need Blaze)
+- 18 verification: Firebase phone sign-in (SMS costs), `verified` flags set by
+  server or admin only, `matches/{id}.confirmations` from both captains.
+- 20 certificates: `certificates/{id}` written by the server, web page
+  `/c/<id>` proves it is real.
+- 25 AI summaries: a Cloud Function sends the final scorecard to an AI model
+  and writes `matchSummaries/{id}`; API key as a Functions secret.
 
 ### Step 2: data and security (needs Blaze)
 - Move career stats out of the app into a Cloud Function triggered on match
