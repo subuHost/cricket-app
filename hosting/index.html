@@ -26,6 +26,15 @@
   .muted { color: var(--muted); font-size: 13px; }
   .yt { display: inline-block; background: #dc2626; color: #fff; padding: 10px 14px; border-radius: 8px; text-decoration: none; font-weight: 700; }
   .sponsor { background: #fef3c7; }
+  .comm { list-style: none; margin: 0; padding: 0; }
+  .comm li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .comm li:last-child { border-bottom: 0; }
+  .comm .ov { flex: none; min-width: 36px; color: var(--muted); font-weight: 700; }
+  .comm .key { font-weight: 700; }
+  .lang { float: right; font-size: 13px; }
+  .lang button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
+  body[data-lang="hi"] .c-en, body:not([data-lang="hi"]) .c-hi { display: none; }
   .tabs button { border: 1px solid var(--line); background: #fff; padding: 6px 12px; border-radius: 16px; margin: 0 6px 6px 0; font: inherit; cursor: pointer; }
   .tabs button.on { background: var(--green); color: #fff; border-color: var(--green); }
   .pship { margin: 8px 0; font-size: 13px; }
@@ -54,6 +63,17 @@ window.__ok = true;
 
 const app = document.getElementById("app");
 const id = matchIdFromUrl();
+
+// Commentary language: English or Hindi, remembered on this device.
+try { if (localStorage.getItem("commentaryLang") === "hi") document.body.dataset.lang = "hi"; } catch (_) {}
+app.addEventListener("click", (e) => {
+  const btn = e.target.closest(".lang button");
+  if (!btn) return;
+  const lang = btn.dataset.lang === "hi" ? "hi" : "en";
+  document.body.dataset.lang = lang;
+  try { localStorage.setItem("commentaryLang", lang); } catch (_) {}
+  for (const b of app.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+});
 if (!id) {
   document.getElementById("title").textContent = "Live matches";
   watchLiveMatches(renderList, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
@@ -117,6 +137,17 @@ function render(m) {
     </div>`;
   } else {
     html += `<div class="card">${esc(m.status === "scheduled" ? "The match has not started yet." : m.resultText)}</div>`;
+  }
+  const recent = Array.isArray(live.recent) ? live.recent : [];
+  if (recent.length) {
+    const lang = document.body.dataset.lang === "hi" ? "hi" : "en";
+    html += `<div class="card"><span class="lang">
+        <button type="button" data-lang="en" aria-pressed="${lang === "en"}">English</button>
+        <button type="button" data-lang="hi" aria-pressed="${lang === "hi"}">हिन्दी</button></span>
+      <h2>Commentary</h2><ul class="comm">
+      ${recent.map(c => `<li class="${c.key ? "key" : ""}"><span class="ov">${esc(c.over)}</span>
+        <span><span class="c-en">${esc(c.en)}</span><span class="c-hi" lang="hi">${esc(c.hi || c.en)}</span></span></li>`).join("")}
+      </ul></div>`;
   }
   if (m.tournamentId) {
     html += `<div class="card"><a href="tournament.html?t=${encodeURIComponent(m.tournamentId)}">🏆 Tournament: fixtures, points table and top players</a></div>`;

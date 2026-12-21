@@ -1,4 +1,5 @@
 import 'awards.dart';
+import 'commentary.dart';
 import 'charts.dart';
 import 'engine.dart';
 import 'points_table.dart';
@@ -35,6 +36,24 @@ class MatchSnapshot {
       .trim();
 
   int get _bpo => state.config.ballsPerOver;
+
+  /// How many commentary lines go on the match document.
+  static const recentCommentary = 6;
+
+  /// A commentary line with names filled in, as stored in `live.recent`.
+  Map<String, dynamic> commentaryMap(CommentaryLine line) => {
+    'seq': line.seq,
+    'over': line.over,
+    'en': Commentary.resolve(line.en, names, teamNames),
+    'hi': Commentary.resolve(line.hi, names, teamNames),
+    if (line.isKey) 'key': true,
+  };
+
+  /// The newest commentary lines, newest first.
+  List<Map<String, dynamic>> buildRecentCommentary() => [
+    for (final line in state.commentary.reversed.take(recentCommentary))
+      commentaryMap(line),
+  ];
 
   String get resultText {
     final r = state.result;
@@ -121,6 +140,7 @@ class MatchSnapshot {
       'partnership': {'runs': c.partnershipRuns, 'balls': c.partnershipBalls},
       'status': statusText,
       'complete': state.isComplete,
+      'recent': buildRecentCommentary(),
     };
   }
 

@@ -1,10 +1,11 @@
 /// Pure Dart cricket logic, shared by the app (and testable on its own):
 /// balls, innings replay, local rules, results, points table with net run
-/// rate, super overs, revised targets, round-robin fixtures, MVP points and the live/scorecard snapshots.
+/// rate, super overs, automatic commentary, revised targets, round-robin fixtures, MVP points and the live/scorecard snapshots.
 library;
 
 export 'src/awards.dart';
 export 'src/ball.dart';
+export 'src/commentary.dart';
 export 'src/charts.dart';
 export 'src/engine.dart';
 export 'src/fixtures.dart';

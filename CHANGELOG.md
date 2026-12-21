@@ -6,6 +6,13 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Auto commentary: every ball gets a commentary line in English and Hindi,
+  written by the scoring engine (runs, boundaries, extras, wickets with the
+  fielder and the batter's score, end of over, fifties, hundreds, hat-tricks,
+  five-wicket hauls, end of innings). The live scorecard shows the newest
+  lines; a Commentary screen shows the whole match with a "Key moments"
+  filter. The web scorecard shows the last 6 lines with an English/Hindi
+  switch. Fixing a ball fixes its commentary too.
 - Partnerships: every stand with both batters' runs and balls in the
   scorecard (app and web), and the current partnership on the live card.
 - Charts on the match page and the web scorecard: Manhattan (runs and wickets
