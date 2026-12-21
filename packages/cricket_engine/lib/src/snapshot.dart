@@ -38,8 +38,21 @@ class MatchSnapshot {
   String get resultText {
     final r = state.result;
     if (r == null) return '';
-    if (r.isTie) return 'Match tied';
-    return '${teamNames[r.winnerTeamId]} won by ${r.margin}';
+    if (r.superOvers > 0) {
+      final which = r.superOvers == 1 ? 'super over' : 'super overs';
+      if (r.isTie) return 'Match tied ($which tied)';
+      return 'Match tied. ${teamNames[r.winnerTeamId]} won the $which';
+    }
+    final suffix = r.revised ? ' (revised target)' : '';
+    if (r.isTie) return 'Match tied$suffix';
+    return '${teamNames[r.winnerTeamId]} won by ${r.margin}$suffix';
+  }
+
+  /// "Super over" (or "Super over 2") for super-over innings, else empty.
+  static String inningsLabel(int index) {
+    final n = MatchConfig.superOverNumber(index);
+    if (n == 0) return '';
+    return n == 1 ? 'Super over' : 'Super over $n';
   }
 
   /// One-line status shown under the score, e.g. "Need 24 from 18 balls".
@@ -47,14 +60,21 @@ class MatchSnapshot {
     if (state.isComplete) return resultText;
     final c = state.current;
     if (c == null) return '';
-    if (state.awaitingSecondInnings) {
-      return '${teamNames[state.innings[0].bowlingTeamId]} need ${state.innings[0].runs + 1} to win';
+    final label = inningsLabel(c.index);
+    final prefix = label.isEmpty ? '' : '$label: ';
+    if (state.awaitingNextInnings) {
+      final overs = state.config.oversFor(c.index + 1);
+      final inOvers = state.config.isRevised && c.index == 0
+          ? ' from $overs over${overs == 1 ? '' : 's'}'
+          : '';
+      return '$prefix${teamNames[c.bowlingTeamId]} need ${state.nextTarget} to win$inOvers';
     }
-    if (c.index == 1) {
+    if (c.index.isOdd) {
       final need = state.runsNeeded ?? 0;
       final balls = state.ballsRemaining ?? 0;
-      return 'Need $need from $balls ball${balls == 1 ? '' : 's'}';
+      return '${prefix}Need $need from $balls ball${balls == 1 ? '' : 's'}';
     }
+    if (label.isNotEmpty) return label;
     return 'CRR ${state.currentRunRate.toStringAsFixed(2)}';
   }
 
@@ -80,8 +100,11 @@ class MatchSnapshot {
       'runs': c.runs,
       'wickets': c.wickets,
       'overs': oversText(c.legalBalls, _bpo),
-      'maxOvers': state.config.overs,
+      'maxOvers': state.currentOvers,
       'target': state.target,
+      if (MatchConfig.isSuperOver(c.index))
+        'superOver': MatchConfig.superOverNumber(c.index),
+      if (state.config.isRevised) 'revised': true,
       'crr': state.currentRunRate.toStringAsFixed(2),
       'rrr': state.requiredRunRate?.toStringAsFixed(2),
       'striker': batter(c.striker),
@@ -103,7 +126,13 @@ class MatchSnapshot {
     'innings': [
       for (final inn in state.innings)
         {
-          'team': teamNames[inn.battingTeamId] ?? '',
+          // Older app versions show only 'team', so the label goes in it.
+          'team': [
+            teamNames[inn.battingTeamId] ?? '',
+            inningsLabel(inn.index),
+          ].where((t) => t.isNotEmpty).join(' · '),
+          if (MatchConfig.isSuperOver(inn.index))
+            'superOver': MatchConfig.superOverNumber(inn.index),
           'runs': inn.runs,
           'wickets': inn.wickets,
           'overs': oversText(inn.legalBalls, _bpo),
@@ -146,18 +175,37 @@ class MatchSnapshot {
     'status': statusText,
   };
 
-  List<InningsSummary> buildInningsSummaries() => [
-    for (final inn in state.innings)
-      InningsSummary(
-        teamId: inn.battingTeamId,
-        runs: inn.runs,
-        wickets: inn.wickets,
-        legalBalls: inn.legalBalls,
-        allOut: inn.wickets >= state.config.maxWickets,
-      ),
-  ];
+  /// The two main innings for the points table. Super overs don't count
+  /// towards net run rate. When the chase was revised, the side batting
+  /// first is credited with (revised target - 1) runs from the chase's
+  /// overs, as in the ICC playing conditions.
+  List<InningsSummary> buildInningsSummaries() {
+    final config = state.config;
+    return [
+      for (final inn in state.innings.take(2))
+        if (inn.index == 0 && config.isRevised && state.innings.length > 1)
+          InningsSummary(
+            teamId: inn.battingTeamId,
+            runs: state.targetFor(1)! - 1,
+            wickets: inn.wickets,
+            legalBalls: config.quotaBalls(1),
+            allOut: false,
+            quotaBalls: config.quotaBalls(1),
+          )
+        else
+          InningsSummary(
+            teamId: inn.battingTeamId,
+            runs: inn.runs,
+            wickets: inn.wickets,
+            legalBalls: inn.legalBalls,
+            allOut: inn.wickets >= config.maxWickets,
+            quotaBalls: config.quotaBalls(inn.index),
+          ),
+    ];
+  }
 
   /// Per-player figures for this match (for leaderboards and career stats).
+  /// Super overs are left out, as in official records.
   Map<String, Map<String, dynamic>> buildPlayerStats() {
     final out = <String, Map<String, dynamic>>{};
     Map<String, dynamic> row(String id, String teamId) => out.putIfAbsent(
@@ -185,7 +233,7 @@ class MatchSnapshot {
         row(id, teamId);
       }
     }
-    for (final inn in state.innings) {
+    for (final inn in state.innings.take(2)) {
       for (final b in inn.batters.values) {
         row(b.playerId, inn.battingTeamId)
           ..['batted'] = true
