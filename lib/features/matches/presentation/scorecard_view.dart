@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
+import 'package:cricket_app/features/matches/presentation/commentary_page.dart';
+import 'package:cricket_app/features/matches/presentation/match_charts.dart';
 
 /// Live score and full scorecard, built from the snapshot maps on the match
 /// document (the same data the web scorecard page shows).
@@ -16,6 +18,7 @@ class ScorecardView extends StatelessWidget {
     final card = match.scorecard;
     final innings = (card['innings'] as List?) ?? const [];
     final text = Theme.of(context).textTheme;
+    final recent = (live['recent'] as List?) ?? const [];
 
     if (live.isEmpty && innings.isEmpty) {
       return Padding(
@@ -72,10 +75,30 @@ class ScorecardView extends StatelessWidget {
                       Text(
                         '${live['bowler']['name']}  ${live['bowler']['figures']}',
                       ),
+                    if (live['partnership'] is Map)
+                      Text(
+                        '${tr('Partnership')}: ${live['partnership']['runs']} '
+                        '(${live['partnership']['balls']})',
+                        style: text.bodySmall,
+                      ),
                     const SizedBox(height: 6),
                     Text(
                       '${tr('This over')}: ${((live['thisOver'] as List?) ?? []).join('  ')}',
                     ),
+                  ],
+                  if (recent.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    const Divider(),
+                    for (final raw in recent.take(3))
+                      () {
+                        final line = Map<String, dynamic>.from(raw as Map);
+                        return CommentaryTile(
+                          over: '${line['over'] ?? ''}',
+                          text:
+                              '${line[appLanguage.value] ?? line['en'] ?? ''}',
+                          isKey: line['key'] == true,
+                        );
+                      }(),
                   ],
                 ],
               ),
@@ -83,6 +106,11 @@ class ScorecardView extends StatelessWidget {
           ),
         for (final raw in innings)
           _InningsCard(innings: Map<String, dynamic>.from(raw as Map)),
+        MatchCharts(
+          innings: [
+            for (final raw in innings) Map<String, dynamic>.from(raw as Map),
+          ],
+        ),
       ],
     );
   }
@@ -99,6 +127,10 @@ class _InningsCard extends StatelessWidget {
     final batters = (innings['batters'] as List?) ?? const [];
     final bowlers = (innings['bowlers'] as List?) ?? const [];
     final fow = (innings['fallOfWickets'] as List?) ?? const [];
+    final partnerships = [
+      for (final raw in (innings['partnerships'] as List?) ?? const [])
+        Map<String, dynamic>.from(raw as Map),
+    ];
     TableRow header(List<String> cells) => TableRow(
       children: [
         for (final c in cells)
@@ -202,6 +234,11 @@ class _InningsCard extends StatelessWidget {
                 'Fall of wickets: ${fow.join(', ')}',
                 style: text.bodySmall,
               ),
+            ),
+          if (partnerships.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: PartnershipList(partnerships: partnerships),
             ),
         ],
       ),

@@ -215,6 +215,51 @@ const _hi = <String, String>{
   'Enter a target': 'लक्ष्य लिखें',
   'Suggest target': 'लक्ष्य सुझाएँ',
   'The suggested target is an estimate based on overs and wickets left, not official DLS. You can change it.': 'सुझाया गया लक्ष्य बचे ओवर और विकेट पर आधारित अनुमान है, आधिकारिक DLS नहीं। आप इसे बदल सकते हैं।',
+  // Commentary (step 23)
+  'Commentary': 'कमेंट्री',
+  'innings': 'पारी',
+  'All balls': 'सभी गेंदें',
+  'Key moments': 'खास पल',
+  'No key moments yet': 'अभी कोई खास पल नहीं',
+  // Partnerships and charts (Step 5)
+  'Partnership': 'साझेदारी',
+  'Partnerships': 'साझेदारियाँ',
+  'wkt': 'विकेट',
+  'Charts': 'चार्ट',
+  'Manhattan': 'मैनहट्टन',
+  'Worm': 'वर्म',
+  'Wagon wheel': 'वैगन व्हील',
+  'All batters': 'सभी बल्लेबाज़',
+  'Runs in each over. Red dots are wickets.':
+      'हर ओवर के रन। लाल बिंदु विकेट हैं।',
+  'Team total after each over. Dots are wickets.':
+      'हर ओवर के बाद टीम का कुल स्कोर। बिंदु विकेट हैं।',
+  'Runs off the bat in each part of the ground.':
+      'मैदान के हर हिस्से में बल्ले से बने रन।',
+  'No shot directions were recorded for this innings.':
+      'इस पारी में शॉट की दिशा दर्ज नहीं की गई।',
+  'run': 'रन',
+  'runs': 'रन',
+  'where did the shot go?': 'शॉट कहाँ गया?',
+  'Bowler at the top. Names are for a right-handed batter.':
+      'गेंदबाज़ ऊपर है। नाम दाएँ हाथ के बल्लेबाज़ के लिए हैं।',
+  'Skip': 'छोड़ें',
+  'Wagon wheel: on (tap to turn off)':
+      'वैगन व्हील: चालू (बंद करने के लिए दबाएँ)',
+  'Wagon wheel: off (tap to turn on)':
+      'वैगन व्हील: बंद (चालू करने के लिए दबाएँ)',
+  'Wagon wheel on: you will be asked where each shot went.':
+      'वैगन व्हील चालू: हर शॉट की दिशा पूछी जाएगी।',
+  'Wagon wheel off: shots are saved without a direction.':
+      'वैगन व्हील बंद: शॉट बिना दिशा के सेव होंगे।',
+  'Long off': 'लॉन्ग ऑफ़',
+  'Cover': 'कवर',
+  'Point': 'पॉइंट',
+  'Third man': 'थर्ड मैन',
+  'Fine leg': 'फ़ाइन लेग',
+  'Square leg': 'स्क्वेयर लेग',
+  'Mid wicket': 'मिड विकेट',
+  'Long on': 'लॉन्ग ऑन',
   // Profile and team foundations (step 14)
   'Find matches near you': 'आस-पास मैच खोजें',
   'Area': 'इलाका',

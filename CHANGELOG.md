@@ -6,6 +6,20 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Auto commentary: every ball gets a commentary line in English and Hindi,
+  written by the scoring engine (runs, boundaries, extras, wickets with the
+  fielder and the batter's score, end of over, fifties, hundreds, hat-tricks,
+  five-wicket hauls, end of innings). The live scorecard shows the newest
+  lines; a Commentary screen shows the whole match with a "Key moments"
+  filter. The web scorecard shows the last 6 lines with an English/Hindi
+  switch. Fixing a ball fixes its commentary too.
+- Partnerships: every stand with both batters' runs and balls in the
+  scorecard (app and web), and the current partnership on the live card.
+- Charts on the match page and the web scorecard: Manhattan (runs and wickets
+  in each over), worm (both teams' totals over by over) and wagon wheel (runs
+  by part of the ground, per batter in the app).
+- Wagon wheel input: after a scoring shot the scorer taps where it went, or
+  skips. It can be turned off on the scoring screen for faster scoring.
 - Profile and team foundations for the local cricket finder (Step 14):
   players can set their area (picked from a list of Pune areas or from the
   phone's approximate location), skill level, age group and the kinds of

@@ -20,7 +20,7 @@ merges, its PR updates the status here.
 | 2 | Data and security: Cloud Functions own derived data, App Check, dev/prod projects | Waiting | `feat/step-2-server-data` | Blaze plan, dev Firebase project |
 | 3 | Quick match with no saved teams | Done (1.2) | merged | |
 | 4 | Super over and revised target (reduced overs, D/L-style par) | In review (1.3) | `feat/step-4-super-over` | |
-| 5 | Partnerships, wagon wheel, Manhattan and worm charts | Next | `feat/step-5-charts` | |
+| 5 | Partnerships, wagon wheel, Manhattan and worm charts | In review (1.3) | `feat/step-5-charts` | |
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
 | 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
@@ -38,7 +38,7 @@ merges, its PR updates the status here.
 | 20 | Tournament leaderboards and certificates with a check link | Later | `feat/step-20-certificates` | 6, 9 |
 | 21 | Public player resume page and performance cards | Later | `feat/step-21-resume` | 6, 10 |
 | 22 | Locality rankings from verified matches | Later | `feat/step-22-local-rankings` | 6, 14, 18 |
-| 23 | Auto commentary (English and Hindi) and key moments | To do | `feat/step-23-commentary` | |
+| 23 | Auto commentary (English and Hindi) and key moments | In review | `feat/step-23-commentary` | |
 | 24 | Video highlights: each ball linked to its time in the YouTube stream | To do | `feat/step-24-video-links` | 23 |
 | 25 | AI match summaries in English and Hindi | Later | `feat/step-25-ai-summary` | Step 2, Blaze, AI API key |
 | 26 | Trials and academy opportunities | Later | `feat/step-26-trials` | 18, 21 |
@@ -94,6 +94,22 @@ Build order:
   (today only the chase can be cut, the owner can still edit `overs` before
   the match), and a "no result" when too few overs are possible.
 
+### Step 5: partnerships and charts (built)
+- Ball: optional `shotZone` (1 to 8, clockwise from straight down the ground,
+  seen from behind the keeper; names in `ShotZones` are for a right hander).
+  The scorer is asked after each scoring shot off the bat and can skip; the
+  target icon in the scoring screen turns the question off on that phone.
+- Engine: `InningsCharts.fromBalls` builds partnerships (stand per pair,
+  ended by a wicket or retirement), runs and wickets per over (Manhattan,
+  worm) and bat runs by zone per batter (wagon wheel), for every innings
+  including super overs. `MatchState.balls` keeps the replayed balls.
+- Match document: each `scorecard.innings[]` gets `overRuns`, `overWickets`,
+  `partnerships` and, once a zone is picked, `wagon` (`[{name, zones}]`,
+  because Firestore can't store a list in a list); `live.partnership` is the
+  current stand. About 4 to 5 KB more on a 20-over match; no new reads.
+- Follow-ups: batting hand on player profiles (mirror the wagon wheel labels
+  for left handers), zone for no-ball runs off the bat, a per-batter filter
+  on the web wagon wheel, and charts in the PDF export (Step 9).
 ### Step 14: profile and team foundations (built)
 - Player fields `locality`, `geohash5`, `skill` (beginner, intermediate,
   advanced), `ageGroup` (under14, under16, under18, adult, over40), `formats`
@@ -141,6 +157,16 @@ Build order:
 - Commentary is generated from each ball by the engine in English and Hindi;
   keep only the last 6 lines in `matches/{id}.live.recent` so the match
   document stays small.
+- Built in Step 23: `CommentaryWriter` (engine) runs inside
+  `ScoringEngine.replay` and fills `MatchState.commentary`, one
+  `CommentaryLine` per ball with `{playerId}` / `{team:id}` placeholders,
+  resolved by `Commentary.resolve`. `live.recent` holds the 6 newest lines
+  as `{seq, over, en, hi, key}`, newest first. The app's Commentary screen
+  replays all balls (one read of the balls collection when opened). Each line
+  carries `moments` (four, six, wicket, fifty, hundred, hat-trick, five
+  wickets, end of innings) and its ball `seq`, ready for Step 24's video links.
+- Follow-ups: shot direction and fielding position need new scorer inputs;
+  more phrase variety and Marathi later.
 - Video: save `streamStartAt` on the match; a ball's video position is its
   `at` minus the stream start, opened as a YouTube link at that second. Fix the
   open follow-up where `editBalls` drops `at` first.
