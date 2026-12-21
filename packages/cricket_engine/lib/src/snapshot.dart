@@ -1,4 +1,5 @@
 import 'awards.dart';
+import 'charts.dart';
 import 'engine.dart';
 import 'points_table.dart';
 
@@ -117,6 +118,7 @@ class MatchSnapshot {
                   '${bowler.wickets}-${bowler.runs} (${oversText(bowler.legalBalls, _bpo)})',
             },
       'thisOver': c.thisOver,
+      'partnership': {'runs': c.partnershipRuns, 'balls': c.partnershipBalls},
       'status': statusText,
       'complete': state.isComplete,
     };
@@ -169,6 +171,7 @@ class MatchSnapshot {
             for (final f in inn.fallOfWickets)
               '${f.runs}-${f.wicketNumber} (${_name(f.playerId)}, ${f.overs})',
           ],
+          ..._chartMaps(inn.index),
         },
     ],
     'result': resultText,
@@ -179,6 +182,43 @@ class MatchSnapshot {
   /// towards net run rate. When the chase was revised, the side batting
   /// first is credited with (revised target - 1) runs from the chase's
   /// overs, as in the ICC playing conditions.
+  late final Map<int, InningsCharts> _charts = {
+    for (final c in InningsCharts.fromBalls(state.balls, _bpo)) c.index: c,
+  };
+
+  /// Partnerships and chart data for one scorecard innings. Kept compact
+  /// (plain int lists, names instead of ids) because the match document is
+  /// rewritten every ball. Firestore can't store a list inside a list, so
+  /// the wagon wheel is a list of maps.
+  Map<String, dynamic> _chartMaps(int index) {
+    final c = _charts[index];
+    if (c == null) return const {};
+    return {
+      'overRuns': c.overRuns,
+      'overWickets': c.overWickets,
+      'partnerships': [
+        for (final p in c.partnerships)
+          {
+            'wicket': p.wicket,
+            'runs': p.runs,
+            'balls': p.balls,
+            'a': _name(p.firstId),
+            'aRuns': p.firstRuns,
+            'aBalls': p.firstBalls,
+            'b': p.secondId.isEmpty ? '' : _name(p.secondId),
+            'bRuns': p.secondRuns,
+            'bBalls': p.secondBalls,
+            if (p.unbroken) 'unbroken': true,
+          },
+      ],
+      if (c.zoneRuns.isNotEmpty)
+        'wagon': [
+          for (final MapEntry(key: id, value: zones) in c.zoneRuns.entries)
+            {'name': _name(id), 'zones': zones},
+        ],
+    };
+  }
+
   List<InningsSummary> buildInningsSummaries() {
     final config = state.config;
     return [

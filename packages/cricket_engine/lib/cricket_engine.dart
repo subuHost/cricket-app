@@ -5,6 +5,7 @@ library;
 
 export 'src/awards.dart';
 export 'src/ball.dart';
+export 'src/charts.dart';
 export 'src/engine.dart';
 export 'src/fixtures.dart';
 export 'src/points_table.dart';
