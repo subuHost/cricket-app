@@ -1,5 +1,9 @@
 import 'package:cricket_app/core/providers.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:cricket_app/features/teams/application/team_providers.dart';
+import 'package:cricket_app/features/tournaments/application/tournament_providers.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:cricket_app/app/config.dart';
@@ -108,7 +112,7 @@ class _TournamentDialogState extends State<_TournamentDialog> {
   late final _sponsorText = TextEditingController(
     text: widget.initial?.sponsorText,
   );
-  late String _logo = widget.initial?.sponsorLogo ?? '';
+  late String _logo = widget.initial?.sponsorLogoId ?? '';
 
   @override
   void dispose() {
@@ -157,7 +161,7 @@ class _TournamentDialogState extends State<_TournamentDialog> {
               decoration: InputDecoration(labelText: tr('Sponsor message')),
             ),
             SponsorLogoField(
-              logo: _logo,
+              logoId: _logo,
               onChanged: (v) => setState(() => _logo = v),
             ),
           ],
@@ -188,7 +192,7 @@ class _TournamentDialogState extends State<_TournamentDialog> {
                 startDate: base?.startDate,
                 sponsorName: _sponsor.text.trim(),
                 sponsorText: _sponsorText.text.trim(),
-                sponsorLogo: _logo,
+                sponsorLogoId: _logo,
               ),
             );
           },
@@ -261,10 +265,8 @@ class TournamentPage extends StatelessWidget {
               ),
             ),
             bottomNavigationBar: const BannerAdBox(),
-            body: StreamView<List<CricketMatch>>(
-              stream: context
-                  .read(tournamentRepositoryProvider)
-                  .tournamentMatches(t.id),
+            body: AsyncView<List<CricketMatch>>(
+              provider: tournamentMatchesProvider(t.id),
               builder: (context, matches) => TabBarView(
                 children: [
                   _Fixtures(tournament: t, matches: matches, isOwner: isOwner),
@@ -300,7 +302,7 @@ class _Fixtures extends StatelessWidget {
         SponsorBanner(
           name: tournament.sponsorName,
           text: tournament.sponsorText,
-          logo: tournament.sponsorLogo,
+          logoId: tournament.sponsorLogoId,
         ),
         if (isOwner)
           Padding(
@@ -593,9 +595,8 @@ class _TournamentTeamsState extends State<_TournamentTeams> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => StreamBuilder<List<Team>>(
-        stream: context.read(teamRepositoryProvider).myTeams(),
-        builder: (ctx, snap) => ListView(
+      builder: (_) => Consumer(
+        builder: (ctx, ref, _) => ListView(
           children: [
             ListTile(
               leading: const Icon(Icons.add),
@@ -605,7 +606,7 @@ class _TournamentTeamsState extends State<_TournamentTeams> {
                 if (t != null && ctx.mounted) Navigator.pop(ctx, t);
               },
             ),
-            for (final t in snap.data ?? const <Team>[])
+            for (final t in ref.watch(myTeamsProvider).value ?? const <Team>[])
               if (!widget.tournament.teamIds.contains(t.id))
                 ListTile(
                   leading: TeamBadge(

@@ -75,7 +75,8 @@ Screens get data through Riverpod providers in `lib/core/providers.dart`, for ex
 ```
 flutter test          # run the app tests
 (cd packages/cricket_engine && dart test)   # run the scoring engine tests
+(cd tools/rules-test && npm install && npm test)   # test security rules (needs Java 25)
 flutter analyze       # check the code
 flutter run           # run on a connected phone
-firebase deploy --only firestore:rules,hosting
+firebase deploy --only firestore,hosting
 ```

@@ -40,7 +40,11 @@ void main() {
   test('retired hurt is not a wicket and the batter can return', () {
     final balls = [
       b(1, bat: 4),
-      b(2, event: true, wicket: const Wicket(kind: WicketKind.retiredHurt, playerOutId: 'a1')),
+      b(
+        2,
+        event: true,
+        wicket: const Wicket(kind: WicketKind.retiredHurt, playerOutId: 'a1'),
+      ),
     ];
     var inn = ScoringEngine.replay(cfg, balls).current!;
     expect(inn.wickets, 0);
@@ -50,7 +54,13 @@ void main() {
     expect(inn.thisOver, ['4']);
 
     // a3 comes in, then a1 returns after a3 is out.
-    balls.add(b(3, s: 'a3', wicket: const Wicket(kind: WicketKind.bowled, playerOutId: 'a3')));
+    balls.add(
+      b(
+        3,
+        s: 'a3',
+        wicket: const Wicket(kind: WicketKind.bowled, playerOutId: 'a3'),
+      ),
+    );
     balls.add(b(4, s: 'a1', bat: 1));
     inn = ScoringEngine.replay(cfg, balls).current!;
     expect(inn.wickets, 1);
@@ -60,7 +70,11 @@ void main() {
 
   test('retired out counts as a wicket but not for the bowler', () {
     final inn = ScoringEngine.replay(cfg, [
-      b(1, event: true, wicket: const Wicket(kind: WicketKind.retiredOut, playerOutId: 'a2')),
+      b(
+        1,
+        event: true,
+        wicket: const Wicket(kind: WicketKind.retiredOut, playerOutId: 'a2'),
+      ),
     ]).current!;
     expect(inn.wickets, 1);
     expect(inn.bowlers['b1'], isNull);
@@ -91,8 +105,15 @@ void main() {
       lastManStanding: true,
     );
     final balls = [
-      b(1, wicket: const Wicket(kind: WicketKind.bowled, playerOutId: 'a1')),
-      b(2, s: 'a3', wicket: const Wicket(kind: WicketKind.bowled, playerOutId: 'a3')),
+      b(
+        1,
+        wicket: const Wicket(kind: WicketKind.bowled, playerOutId: 'a1'),
+      ),
+      b(
+        2,
+        s: 'a3',
+        wicket: const Wicket(kind: WicketKind.bowled, playerOutId: 'a3'),
+      ),
     ];
     var inn = ScoringEngine.replay(lms, balls).current!;
     expect(inn.isComplete, isFalse);
@@ -106,7 +127,18 @@ void main() {
     expect(inn.striker, 'a2');
     expect(inn.runs, 1);
 
-    balls.add(b(4, s: 'a2', n: '', wicket: const Wicket(kind: WicketKind.caught, playerOutId: 'a2', fielderId: 'b2')));
+    balls.add(
+      b(
+        4,
+        s: 'a2',
+        n: '',
+        wicket: const Wicket(
+          kind: WicketKind.caught,
+          playerOutId: 'a2',
+          fielderId: 'b2',
+        ),
+      ),
+    );
     inn = ScoringEngine.replay(lms, balls).current!;
     expect(inn.isComplete, isTrue);
     expect(inn.wickets, 3);
@@ -123,8 +155,15 @@ void main() {
 
   test('MVP points and player of the match', () {
     expect(mvpPoints({'runs': 52, 'fours': 5, 'sixes': 2}), 52 + 5 + 4 + 8);
-    expect(mvpPoints({'wickets': 3, 'maidens': 1, 'ballsBowled': 24, 'runsConceded': 18}),
-        60 + 4 + 8 + 6);
+    expect(
+      mvpPoints({
+        'wickets': 3,
+        'maidens': 1,
+        'ballsBowled': 24,
+        'runsConceded': 18,
+      }),
+      60 + 4 + 8 + 6,
+    );
     final potm = playerOfTheMatch({
       'x': {'points': 40, 'teamId': 'A'},
       'y': {'points': 40, 'teamId': 'B'},

@@ -48,9 +48,7 @@ class _ScoringPageState extends State<ScoringPage> {
     _matchSub = context
         .read(matchRepositoryProvider)
         .match(widget.matchId)
-        .listen((m) {
-          setState(() => _match = m);
-        });
+        .listen((m) => setState(() => _match = m), onError: _onStreamError);
     _ballSub = context
         .read(matchRepositoryProvider)
         .balls(widget.matchId)
@@ -62,7 +60,12 @@ class _ScoringPageState extends State<ScoringPage> {
               _awaitingSeq = null;
             }
           });
-        });
+        }, onError: _onStreamError);
+  }
+
+  /// Lost access or connection: tell the scorer instead of crashing.
+  void _onStreamError(Object error) {
+    if (mounted) showMessage(context, error.toString());
   }
 
   @override
@@ -391,7 +394,7 @@ class _ScoringPageState extends State<ScoringPage> {
   void _undo(CricketMatch m) {
     final last = _balls.last;
     final remaining = _balls.sublist(0, _balls.length - 1);
-    final state = MatchScoring.stateFor(m, remaining);
+    final state = MatchScoring.afterRemoving(m, last, remaining);
     setState(_clearPending);
     context
         .read(matchRepositoryProvider)

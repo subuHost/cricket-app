@@ -53,11 +53,12 @@ class PlayerStats {
     ..bestRuns = readInt(m['bestRuns']);
 }
 
+/// A public player profile. Phone numbers are private: they live only in
+/// `users/{uid}` and in the `phoneIndex` lookup, never on this document.
 class Player {
   Player({
     required this.id,
     required this.name,
-    this.phone = '',
     this.city = '',
     this.role = PlayingRole.batter,
     this.battingStyle = 'Right-hand bat',
@@ -69,7 +70,6 @@ class Player {
 
   final String id;
   String name;
-  String phone;
   String city;
   PlayingRole role;
   String battingStyle;
@@ -81,7 +81,6 @@ class Player {
   Map<String, dynamic> toMap() => {
     'name': name,
     'nameLower': name.toLowerCase(),
-    'phone': phone,
     'city': city,
     'role': role.name,
     'battingStyle': battingStyle,
@@ -95,7 +94,6 @@ class Player {
     return Player(
       id: doc.id,
       name: m['name'] as String? ?? '',
-      phone: m['phone'] as String? ?? '',
       city: m['city'] as String? ?? '',
       role: PlayingRole.values.asNameMap()[m['role']] ?? PlayingRole.batter,
       battingStyle: m['battingStyle'] as String? ?? '',

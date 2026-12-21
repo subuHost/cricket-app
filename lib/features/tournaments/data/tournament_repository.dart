@@ -52,7 +52,7 @@ class TournamentRepository {
       startDate: t.startDate ?? DateTime.now(),
       sponsorName: t.sponsorName,
       sponsorText: t.sponsorText,
-      sponsorLogo: t.sponsorLogo,
+      sponsorLogoId: t.sponsorLogoId,
     );
     await doc.set(created.toMap());
     return created;
@@ -71,7 +71,7 @@ class TournamentRepository {
       batch.update(d.reference, {
         'sponsorName': t.sponsorName,
         'sponsorText': t.sponsorText,
-        'sponsorLogo': t.sponsorLogo,
+        'sponsorLogoId': t.sponsorLogoId,
       });
     }
     await batch.commit();
@@ -79,6 +79,7 @@ class TournamentRepository {
 
   Stream<List<CricketMatch>> tournamentMatches(String tournamentId) => _matches
       .where('tournamentId', isEqualTo: tournamentId)
+      .limit(500)
       .snapshots()
       .map(
         (s) => s.docs.map(CricketMatch.fromDoc).toList()
@@ -111,7 +112,7 @@ class TournamentRepository {
         playersPerSide: t.playersPerSide,
         sponsorName: t.sponsorName,
         sponsorText: t.sponsorText,
-        sponsorLogo: t.sponsorLogo,
+        sponsorLogoId: t.sponsorLogoId,
       );
       batch.set(doc, {...m.toMap(), 'createdAt': FieldValue.serverTimestamp()});
     }

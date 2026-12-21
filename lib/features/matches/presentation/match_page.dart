@@ -1,6 +1,9 @@
 import 'package:cricket_app/core/providers.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:cricket_app/features/matches/application/match_providers.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:cricket_app/app/config.dart';
@@ -94,21 +97,21 @@ class _MatchPageState extends State<MatchPage> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamView<CricketMatch?>(
-      stream: context.read(matchRepositoryProvider).match(widget.matchId),
+    return AsyncView<CricketMatch?>(
+      provider: matchProvider(widget.matchId),
       builder: (context, m) {
         if (m == null) {
           return const Scaffold(body: EmptyState('Match not found'));
         }
-        return StreamBuilder<MatchMember?>(
-          stream: context.read(matchRepositoryProvider).myMembership(m.id),
-          builder: (context, snap) {
-            final member = snap.data;
+        return Consumer(
+          builder: (context, ref, _) {
+            final membership = ref.watch(myMembershipProvider(m.id));
+            final member = membership.value;
             final isOwner = m.ownerId == _uid;
             if (widget.askRole &&
                 !_askedRole &&
                 !isOwner &&
-                snap.connectionState == ConnectionState.active &&
+                membership.hasValue &&
                 member == null) {
               _askedRole = true;
               WidgetsBinding.instance.addPostFrameCallback(
@@ -284,7 +287,7 @@ class _MatchPageState extends State<MatchPage> {
           SponsorBanner(
             name: m.sponsorName,
             text: m.sponsorText,
-            logo: m.sponsorLogo,
+            logoId: m.sponsorLogoId,
           ),
           PlayerOfMatchCard(match: m),
           ScorecardView(match: m),
@@ -347,10 +350,10 @@ class _JoinRequests extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<MatchMember>>(
-      stream: context.read(matchRepositoryProvider).members(matchId),
-      builder: (context, snap) {
-        final members = snap.data ?? const [];
+    return Consumer(
+      builder: (context, ref, _) {
+        final members =
+            ref.watch(matchMembersProvider(matchId)).value ?? const [];
         final pending = members.where((m) => !m.approved).toList();
         final helpers = members
             .where((m) => m.approved && m.role != MemberRole.viewer)

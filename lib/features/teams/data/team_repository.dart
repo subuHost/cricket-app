@@ -20,6 +20,7 @@ class TeamRepository {
 
   Stream<List<Team>> myTeams() => _teams
       .where('ownerId', isEqualTo: _uid)
+      .limit(200)
       .snapshots()
       .map(
         (s) =>

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -10,6 +9,7 @@ import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/core/analytics.dart';
 import 'package:cricket_app/core/widgets/common.dart';
+import 'package:cricket_app/core/widgets/logo_image.dart';
 
 /// A scorecard picture for WhatsApp: score, result, top performers and the
 /// player of the match, drawn from the match's snapshot maps.
@@ -221,18 +221,15 @@ class ScoreCardImage extends StatelessWidget {
                   ],
                 ),
               ),
-            if (m.sponsorName.isNotEmpty || m.sponsorLogo.isNotEmpty)
+            if (m.sponsorName.isNotEmpty || m.sponsorLogoId.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Row(
                   children: [
-                    if (m.sponsorLogo.isNotEmpty)
+                    if (m.sponsorLogoId.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: Image.memory(
-                          base64Decode(m.sponsorLogo),
-                          height: 32,
-                        ),
+                        child: LogoImage(m.sponsorLogoId, height: 32),
                       ),
                     Expanded(
                       child: Text(

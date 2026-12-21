@@ -1,6 +1,6 @@
 // Shared code: subscribe to one match document from Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getFirestore, doc, onSnapshot, collection, query, where, limit } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, onSnapshot, collection, query, where, limit, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { firebaseConfig } from "./config.js?v=4";
 
 const db = getFirestore(initializeApp(firebaseConfig));
@@ -23,15 +23,40 @@ export function esc(value) {
 }
 
 export function watchLiveMatches(onData, onError) {
-  const q = query(collection(db, "matches"), where("status", "==", "live"), limit(30));
+  const q = query(collection(db, "matches"), where("status", "==", "live"), orderBy("scheduledAt", "desc"), limit(30));
   return onSnapshot(q, (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
     (err) => onError(err.message));
 }
 
-/** A sponsor logo (base64 PNG) as an <img> src, or "" if it is not valid. */
-export function logoSrc(b64) {
-  return typeof b64 === "string" && b64.length > 0 && /^[A-Za-z0-9+/=]+$/.test(b64)
-    ? `data:image/png;base64,${b64}` : "";
+const logos = new Map();
+
+/**
+ * A sponsor logo (stored once in logos/{id}) as an <img> src. Returns "" until
+ * it has loaded; when it arrives, a "logo-loaded" event fires so the page can
+ * draw again. Each logo is downloaded once per visit.
+ */
+export function logoSrc(id) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9]{1,40}$/.test(id)) return "";
+  if (logos.has(id)) return logos.get(id);
+  logos.set(id, "");
+  getDoc(doc(db, "logos", id)).then((snap) => {
+    const b64 = snap.data()?.data;
+    if (typeof b64 === "string" && /^[A-Za-z0-9+/=]+$/.test(b64)) {
+      logos.set(id, `data:image/png;base64,${b64}`);
+      window.dispatchEvent(new Event("logo-loaded"));
+    }
+  }).catch(() => {});
+  return "";
+}
+
+/** A YouTube link that is safe to put in href, or "". */
+export function safeYouTubeUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && /(^|\.)(youtube\.com|youtu\.be)$/.test(u.hostname) ? u.href : "";
+  } catch {
+    return "";
+  }
 }
 
 export function watchTournament(id, onData, onError) {
@@ -42,7 +67,7 @@ export function watchTournament(id, onData, onError) {
 }
 
 export function watchTournamentMatches(id, onData, onError) {
-  const q = query(collection(db, "matches"), where("tournamentId", "==", id));
+  const q = query(collection(db, "matches"), where("tournamentId", "==", id), limit(500));
   return onSnapshot(q, (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
     (err) => onError(err.message));
 }

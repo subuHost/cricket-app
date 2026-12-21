@@ -59,11 +59,16 @@ class _CameraPageState extends State<CameraPage> {
     _matchSub = context
         .read(matchRepositoryProvider)
         .match(widget.matchId)
-        .listen((m) {
-          _match = m;
-          if (m != null) _updateScoreBar(m);
-          if (mounted) setState(() {});
-        });
+        .listen(
+          (m) {
+            _match = m;
+            if (m != null) _updateScoreBar(m);
+            if (mounted) setState(() {});
+          },
+          onError: (Object e) {
+            if (mounted) setState(() => _error = e.toString());
+          },
+        );
     StreamSettings.load(widget.matchId).then((s) {
       if (!mounted) return;
       setState(() => _settings = s);
@@ -102,6 +107,7 @@ class _CameraPageState extends State<CameraPage> {
   Future<void> _initialize() async {
     final settings = _settings;
     if (_initializing || settings == null || !settings.isComplete) return;
+    final logos = context.read(logoRepositoryProvider);
     setState(() {
       _initializing = true;
       _error = null;
@@ -147,7 +153,7 @@ class _CameraPageState extends State<CameraPage> {
       final png = await ScoreBarRenderer.render(
         m?.live ?? const {},
         sponsor: m?.sponsorName ?? '',
-        sponsorLogo: m?.sponsorLogo ?? '',
+        sponsorLogo: await logos.load(m?.sponsorLogoId ?? ''),
       );
       scoreBar.setImage(ImageScreenObjectFormat.png, png.buffer);
       mixer.screen?.addChild(scoreBar);
@@ -179,7 +185,8 @@ class _CameraPageState extends State<CameraPage> {
   }
 
   void _updateScoreBar(CricketMatch m) {
-    final key = '${m.live}${m.sponsorName}${m.sponsorLogo.length}';
+    final key = '${m.live}${m.sponsorName}${m.sponsorLogoId}';
+    final logos = context.read(logoRepositoryProvider);
     if (key == _lastLiveKey) return;
     _lastLiveKey = key;
     _pendingScoreBar = _pendingScoreBar
@@ -189,7 +196,7 @@ class _CameraPageState extends State<CameraPage> {
           final png = await ScoreBarRenderer.render(
             m.live,
             sponsor: m.sponsorName,
-            sponsorLogo: m.sponsorLogo,
+            sponsorLogo: await logos.load(m.sponsorLogoId),
           );
           bar.setImage(ImageScreenObjectFormat.png, png.buffer);
         })

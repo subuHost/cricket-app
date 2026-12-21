@@ -1,5 +1,9 @@
 import 'package:cricket_app/core/providers.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+
+import 'package:cricket_app/features/matches/application/match_providers.dart';
 
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
@@ -35,39 +39,39 @@ class MatchesPage extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 88),
         children: [
           SectionTitle(tr('Live now')),
-          _MatchList(
-            stream: context.read(matchRepositoryProvider).liveMatches(),
-            emptyText: '-',
-          ),
+          _MatchList(provider: liveMatchesProvider, emptyText: '-'),
           SectionTitle(tr('My matches')),
-          _MatchList(
-            stream: context.read(matchRepositoryProvider).myMatches(),
-            emptyText: tr('New match'),
-          ),
+          _MatchList(provider: myMatchesProvider, emptyText: tr('New match')),
         ],
       ),
     );
   }
 }
 
-class _MatchList extends StatelessWidget {
-  const _MatchList({required this.stream, required this.emptyText});
+class _MatchList extends ConsumerWidget {
+  const _MatchList({required this.provider, required this.emptyText});
 
-  final Stream<List<CricketMatch>> stream;
+  final ProviderListenable<AsyncValue<List<CricketMatch>>> provider;
   final String emptyText;
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<CricketMatch>>(
-      stream: stream,
-      builder: (context, snap) {
-        if (!snap.hasData) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(provider);
+    return Builder(
+      builder: (context) {
+        if (value.hasError && !value.hasValue) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(value.error.toString()),
+          );
+        }
+        if (!value.hasValue) {
           return const Padding(
             padding: EdgeInsets.all(16),
             child: LinearProgressIndicator(),
           );
         }
-        final list = snap.data!;
+        final list = value.requireValue;
         if (list.isEmpty) {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

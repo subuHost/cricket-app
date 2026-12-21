@@ -1,6 +1,8 @@
 import 'package:cricket_app/core/providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:cricket_app/features/teams/application/team_providers.dart';
+
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
@@ -30,8 +32,8 @@ class TeamsPage extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: Text(tr('New team')),
       ),
-      body: StreamView<List<Team>>(
-        stream: context.read(teamRepositoryProvider).myTeams(),
+      body: AsyncView<List<Team>>(
+        provider: myTeamsProvider,
         builder: (context, teams) => teams.isEmpty
             ? EmptyState(tr('No teams yet. Create your first team.'))
             : ListView(
@@ -441,8 +443,6 @@ class _PlayerSearchSheetState extends State<_PlayerSearchSheet> {
                         [
                           roleLabel(p.role),
                           if (p.city.isNotEmpty) p.city,
-                          if (p.phone.length >= 4)
-                            '•••• ${p.phone.substring(p.phone.length - 4)}',
                         ].join(' · '),
                       ),
                       onTap: () => Navigator.pop(context, p),

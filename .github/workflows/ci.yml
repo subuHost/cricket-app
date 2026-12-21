@@ -25,3 +25,20 @@ jobs:
       - name: Test scoring engine
         working-directory: packages/cricket_engine
         run: dart test
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test security rules on the Firestore emulator
+        working-directory: tools/rules-test
+        run: |
+          npm ci
+          npm test

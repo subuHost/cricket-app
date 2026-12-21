@@ -43,7 +43,7 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { matchIdFromUrl, watchMatch, watchLiveMatches, esc, logoSrc } from "./live.js?v=4";
+import { matchIdFromUrl, watchMatch, watchLiveMatches, esc, logoSrc, safeYouTubeUrl } from "./live.js?v=5";
 window.__ok = true;
 
 const app = document.getElementById("app");
@@ -52,7 +52,9 @@ if (!id) {
   document.getElementById("title").textContent = "Live matches";
   watchLiveMatches(renderList, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
 } else {
-  watchMatch(id, render, (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
+  let last = null;
+  window.addEventListener("logo-loaded", () => last && render(last));
+  watchMatch(id, (m) => render(last = m), (msg) => app.innerHTML = `<div class="card">${esc(msg)}</div>`);
 }
 
 function renderList(list) {
@@ -86,8 +88,8 @@ function render(m) {
   const card = m.scorecard || {};
   let html = "";
 
-  if (m.sponsorName || m.sponsorText || m.sponsorLogo) {
-    const logo = logoSrc(m.sponsorLogo);
+  if (m.sponsorName || m.sponsorText || m.sponsorLogoId) {
+    const logo = logoSrc(m.sponsorLogoId);
     html += `<div class="card sponsor" style="display:flex;gap:12px;align-items:center">
       ${logo ? `<img src="${logo}" alt="" style="height:44px;max-width:88px;object-fit:contain">` : ""}
       <div><b>${esc(m.sponsorName)}</b> ${esc(m.sponsorText)}</div></div>`;
@@ -112,8 +114,9 @@ function render(m) {
   if (m.tournamentId) {
     html += `<div class="card"><a href="tournament.html?t=${encodeURIComponent(m.tournamentId)}">🏆 Tournament: fixtures, points table and top players</a></div>`;
   }
-  if (m.youtubeUrl) {
-    html += `<div class="card"><a class="yt" href="${esc(m.youtubeUrl)}" target="_blank" rel="noopener">▶ Watch live on YouTube</a></div>`;
+  const yt = safeYouTubeUrl(m.youtubeUrl);
+  if (yt) {
+    html += `<div class="card"><a class="yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ Watch live on YouTube</a></div>`;
   }
   for (const inn of card.innings || []) {
     html += `<div class="card"><h2>${esc(inn.team)} ${inn.runs}/${inn.wickets} (${esc(inn.overs)})</h2>

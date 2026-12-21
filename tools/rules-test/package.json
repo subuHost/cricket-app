@@ -1,0 +1,13 @@
+{
+  "name": "cricket-rules-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cd ../.. && firebase emulators:exec --only firestore --project demo-cricket \"node --test tools/rules-test/rules.test.js\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^16.0.1"
+  }
+}

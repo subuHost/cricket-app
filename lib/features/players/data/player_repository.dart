@@ -30,6 +30,7 @@ class PlayerRepository {
       final chunk = ids.sublist(i, min(i + 30, ids.length));
       final snap = await _players
           .where(FieldPath.documentId, whereIn: chunk)
+          .limit(30)
           .get();
       result.addAll(snap.docs.map(Player.fromDoc));
     }
@@ -38,16 +39,20 @@ class PlayerRepository {
   }
 
   /// Finds a player by exact phone number, or by name starting with [query].
+  ///
+  /// Phone numbers are never stored on player profiles. A private lookup,
+  /// `phoneIndex/{number}`, can be read one number at a time but not listed,
+  /// so nobody can collect everyone's numbers.
   Future<List<Player>> searchPlayers(String query) async {
     final q = query.trim();
     if (q.isEmpty) return [];
     final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length >= 10) {
-      final snap = await _players
-          .where('phone', isEqualTo: _normalisePhone(digits))
-          .limit(10)
-          .get();
-      return snap.docs.map(Player.fromDoc).toList();
+      final entry = await _db.doc('phoneIndex/${normalisePhone(digits)}').get();
+      final id = entry.data()?['playerId'] as String?;
+      if (id == null) return [];
+      final doc = await _players.doc(id).get();
+      return doc.exists ? [Player.fromDoc(doc)] : [];
     }
     final lower = q.toLowerCase();
     final snap = await _players
@@ -67,18 +72,32 @@ class PlayerRepository {
     final player = Player(
       id: doc.id,
       name: name.trim(),
-      phone: _normalisePhone(phone),
       role: role,
       createdBy: _uid,
     );
-    await doc.set(player.toMap());
+    final number = normalisePhone(phone);
+    final batch = _db.batch();
+    batch.set(doc, player.toMap());
+    if (number.length == 10) {
+      final entry = _db.doc('phoneIndex/$number');
+      // Don't take over a number that already belongs to someone.
+      final existing = await entry.get();
+      if (!existing.exists) {
+        batch.set(entry, {'playerId': doc.id, 'createdBy': _uid});
+      }
+    }
+    await batch.commit();
     return player;
   }
 
-  Future<void> updatePlayer(Player p) =>
-      _players.doc(p.id).set(p.toMap(), SetOptions(merge: true));
+  Future<void> updatePlayer(Player p) => _players.doc(p.id).set({
+    ...p.toMap(),
+    // Older profiles kept the number here; remove it.
+    'phone': FieldValue.delete(),
+  }, SetOptions(merge: true));
 
-  static String _normalisePhone(String phone) {
+  /// The last 10 digits of a phone number.
+  static String normalisePhone(String phone) {
     final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
   }

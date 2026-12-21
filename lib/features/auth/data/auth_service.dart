@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import 'package:cricket_app/features/players/data/player_repository.dart';
 import 'package:cricket_app/app/config.dart';
 
 /// The signed-in person's profile, stored at users/{uid}.
@@ -160,7 +161,7 @@ class AuthService extends ChangeNotifier {
     final batch = _db.batch();
     batch.set(_db.doc('users/$id'), {
       'name': name,
-      'phone': phone,
+      'phone': PlayerRepository.normalisePhone(phone),
       'city': city,
       'language': language,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -169,7 +170,8 @@ class AuthService extends ChangeNotifier {
     batch.set(_db.doc('players/$id'), {
       'name': name,
       'nameLower': name.toLowerCase(),
-      'phone': phone,
+      // Phone numbers stay private (users/{uid} and phoneIndex only).
+      'phone': FieldValue.delete(),
       'city': city,
       'role': role,
       'battingStyle': battingStyle,
@@ -177,7 +179,30 @@ class AuthService extends ChangeNotifier {
       'userId': id,
       'createdBy': id,
     }, SetOptions(merge: true));
+    // Lets captains find this player by exact phone number.
+    final number = PlayerRepository.normalisePhone(phone);
+    final old = PlayerRepository.normalisePhone(profile?.phone ?? '');
+    if (old.length == 10 && old != number) {
+      await _dropPhoneEntry(batch, old, id);
+    }
+    if (number.length == 10) {
+      batch.set(_db.doc('phoneIndex/$number'), {
+        'playerId': id,
+        'createdBy': id,
+      });
+    }
     await batch.commit();
+  }
+
+  /// Removes this person's entry from the phone lookup, if it is theirs.
+  Future<void> _dropPhoneEntry(
+    WriteBatch batch,
+    String number,
+    String id,
+  ) async {
+    final ref = _db.doc('phoneIndex/$number');
+    final snap = await ref.get();
+    if (snap.data()?['playerId'] == id) batch.delete(ref);
   }
 
   Future<void> setLanguage(String language) async {
@@ -200,6 +225,8 @@ class AuthService extends ChangeNotifier {
       GoogleAuthProvider.credential(idToken: account.authentication.idToken),
     );
     final batch = _db.batch();
+    final number = PlayerRepository.normalisePhone(profile?.phone ?? '');
+    if (number.length == 10) await _dropPhoneEntry(batch, number, id);
     batch.delete(_db.doc('players/$id'));
     batch.delete(_db.doc('users/$id'));
     await batch.commit();

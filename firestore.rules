@@ -1,45 +1,110 @@
 rules_version = '2';
 
 // Security rules for the Cricket App. Deploy with: firebase deploy --only firestore:rules
+// Tests: tools/rules-test (run against the Firestore emulator).
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
-    function onlyChanges(keys) {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
-    }
+    function incoming() { return request.resource.data; }
+    function changed() { return incoming().diff(resource.data).affectedKeys(); }
+    function onlyChanges(keys) { return changed().hasOnly(keys); }
 
-    // Private profile of each signed-in person.
+    // Private profile of each signed-in person (name, phone, language).
+    // Only the person can read it.
     match /users/{uid} {
-      allow read: if signedIn();
-      allow write: if signedIn() && me() == uid;
+      allow read, write: if signedIn() && me() == uid;
     }
 
-    // Player profiles. Anyone signed in can add a player (captains add their
-    // team-mates). Career stats are added at the end of each match by the
-    // scorer, so a stats-only update is allowed for any signed-in user.
+    // Exact phone number -> player id, so a captain can add a team-mate by
+    // number. One number can be looked up at a time, but the list can never
+    // be read, so nobody can collect phone numbers.
+    match /phoneIndex/{number} {
+      function validEntry() {
+        return number.matches('[0-9]{10}')
+          && incoming().keys().hasOnly(['playerId', 'createdBy'])
+          && incoming().playerId is string
+          && incoming().createdBy == me();
+      }
+      // The person themselves, or the captain who just created that player.
+      function pointsToMine() {
+        return incoming().playerId == me()
+          || getAfter(/databases/$(database)/documents/players/$(incoming().playerId)).data.createdBy == me();
+      }
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && validEntry() && pointsToMine();
+      // A person can claim their own number from a placeholder profile, but
+      // only the number saved on their own private profile.
+      allow update: if signedIn() && validEntry() && (
+        (resource.data.createdBy == me() && pointsToMine()) ||
+        (incoming().playerId == me()
+          && getAfter(/databases/$(database)/documents/users/$(me())).data.phone == number)
+      );
+      allow delete: if signedIn() &&
+        (resource.data.playerId == me() || resource.data.createdBy == me());
+    }
+
+    // Public player profiles. Anyone signed in can add a player (captains add
+    // their team-mates). No phone numbers here.
     match /players/{playerId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.createdBy == me();
-      allow update: if signedIn() && (
-        playerId == me() ||
-        resource.data.createdBy == me() ||
-        onlyChanges(['stats'])
+      // Phone numbers may only be removed from older profiles, never added.
+      function noPhone() {
+        return !('phone' in incoming()) || !changed().hasAny(['phone']);
+      }
+      // Career stats change only when the scorer finishes a match: the match
+      // must be going from "stats not applied" to "applied" in the same
+      // write, by that match's scorer, and the player must be in its XIs.
+      function statsFromMatch() {
+        let matchId = incoming().stats.lastMatchId;
+        let before = get(/databases/$(database)/documents/matches/$(matchId)).data;
+        let after = getAfter(/databases/$(database)/documents/matches/$(matchId)).data;
+        return before.get('statsApplied', false) != true
+          && after.statsApplied == true
+          && before.activeScorerUid == me()
+          && (playerId in before.xiA || playerId in before.xiB);
+      }
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 30;
+      allow create: if signedIn()
+        && incoming().createdBy == me()
+        && !('phone' in incoming())
+        && !('stats' in incoming());
+      allow update: if signedIn() && noPhone() && (
+        ((playerId == me() || resource.data.createdBy == me())
+          && !changed().hasAny(['stats', 'createdBy'])) ||
+        (onlyChanges(['stats']) && statsFromMatch())
       );
       allow delete: if signedIn() && playerId == me();
     }
 
     match /teams/{teamId} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.ownerId == me();
-      allow update, delete: if signedIn() && resource.data.ownerId == me();
+      allow create: if signedIn() && incoming().ownerId == me();
+      allow update: if signedIn() && resource.data.ownerId == me()
+        && incoming().ownerId == me();
+      allow delete: if signedIn() && resource.data.ownerId == me();
     }
 
     match /tournaments/{tournamentId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.ownerId == me();
-      allow update, delete: if signedIn() && resource.data.ownerId == me();
+      allow create: if signedIn() && incoming().ownerId == me();
+      allow update: if signedIn() && resource.data.ownerId == me()
+        && incoming().ownerId == me();
+      allow delete: if signedIn() && resource.data.ownerId == me();
+    }
+
+    // Sponsor and team logos (small PNGs). Stored once and referenced by id,
+    // so the match document that changes every ball stays small.
+    match /logos/{logoId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && incoming().keys().hasOnly(['data', 'ownerId', 'createdAt'])
+        && incoming().ownerId == me()
+        && incoming().data is string
+        && incoming().data.size() < 220000;
+      allow delete: if signedIn() && resource.data.ownerId == me();
     }
 
     match /matches/{matchId} {
@@ -50,16 +115,44 @@ service cloud.firestore {
       function isOwner() { return matchData().ownerId == me(); }
       function isActiveScorer() { return matchData().activeScorerUid == me(); }
 
+      // Fields that never change after the match is created.
+      function keepsIdentity() {
+        return !changed().hasAny(['ownerId', 'code', 'teamA', 'teamB', 'teamIds', 'tournamentId', 'createdAt']);
+      }
+      // Once career stats are added they can't be "un-added" and added again.
+      function keepsStatsApplied() {
+        return resource.data.get('statsApplied', false) != true || incoming().statsApplied == true;
+      }
+      function validYouTube() {
+        return !changed().hasAny(['youtubeUrl']) || incoming().youtubeUrl == ''
+          || incoming().youtubeUrl.matches('https://([a-z0-9-]+[.])?(youtube[.]com|youtu[.]be)/.*');
+      }
+      // A match in a tournament can only be created by that tournament's organiser.
+      function canUseTournament() {
+        return incoming().get('tournamentId', null) == null
+          || get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.ownerId == me();
+      }
+      // What the scoring phone writes while scoring and when finishing.
+      function scorerFields() {
+        return ['live', 'scorecard', 'secondInningsStarted', 'status', 'resultText',
+          'winnerTeamId', 'isTie', 'inningsSummaries', 'playerMatchStats', 'awards',
+          'statsApplied', 'completedAt', 'youtubeUrl'];
+      }
+
       // The live scorecard is public, so the web page works without sign-in.
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.ownerId == me();
-      allow update: if signedIn() && (
+      allow create: if signedIn()
+        && incoming().ownerId == me()
+        && incoming().status == 'scheduled'
+        && incoming().get('statsApplied', false) == false
+        && canUseTournament();
+      allow update: if signedIn() && keepsIdentity() && keepsStatsApplied() && validYouTube() && (
         resource.data.ownerId == me() ||
         // The scorer phone updates the live score.
-        resource.data.activeScorerUid == me() ||
+        (resource.data.activeScorerUid == me() && onlyChanges(scorerFields())) ||
         // An approved scorer can take over scoring (and nothing else).
         (approvedAs('scorer') && onlyChanges(['activeScorerUid'])
-          && request.resource.data.activeScorerUid == me()) ||
+          && incoming().activeScorerUid == me()) ||
         // An approved camera phone can save the YouTube link.
         (approvedAs('camera') && onlyChanges(['youtubeUrl']))
       );
@@ -67,25 +160,28 @@ service cloud.firestore {
 
       // Join requests made with the match code.
       match /members/{uid} {
+        function validRequest() {
+          return incoming().keys().hasOnly(['name', 'role', 'approved', 'requestedAt'])
+            && incoming().role in ['viewer', 'scorer', 'camera']
+            && (incoming().approved == false || incoming().role == 'viewer');
+        }
         allow read: if signedIn();
-        allow create: if signedIn() && uid == me() && (
-          request.resource.data.approved == false ||
-          request.resource.data.role == 'viewer'
-        );
+        allow create: if signedIn() && uid == me() && validRequest();
+        // A person can change their own request (for example a viewer asking
+        // to score), which needs approval again.
+        allow update: if signedIn() && (isOwner() || (uid == me() && validRequest()));
         // Only the organiser approves or removes people; anyone can leave.
-        allow update: if signedIn() && isOwner();
         allow delete: if signedIn() && (isOwner() || uid == me());
       }
 
-      // Balls. The id is the ball's running number and a ball can only be
-      // created once, so two phones can never record the same ball. Only the
-      // phone that is currently scoring can add, fix or remove balls, and
-      // only while the match is live.
+      // Balls. The id is the ball's running number. Only the phone that is
+      // currently scoring can add, fix or remove balls, and only while the
+      // match is live, so a second phone can never write the same ball.
       match /balls/{ballId} {
         allow read: if true;
         allow create: if signedIn() && isActiveScorer() && matchData().status == 'live';
         allow update: if signedIn() && isActiveScorer() && matchData().status == 'live'
-          && request.resource.data.seq == resource.data.seq;
+          && incoming().seq == resource.data.seq;
         allow delete: if signedIn() && isActiveScorer();
       }
     }

@@ -35,22 +35,19 @@ class MatchRepository {
 
   Stream<List<CricketMatch>> liveMatches() => _matches
       .where('status', isEqualTo: MatchStatus.live.name)
+      .orderBy('scheduledAt', descending: true)
       .limit(30)
       .snapshots()
       .map((s) => s.docs.map(CricketMatch.fromDoc).toList());
 
+  /// The newest 50 matches this person organised (needs the
+  /// ownerId + scheduledAt index in firestore.indexes.json).
   Stream<List<CricketMatch>> myMatches() => _matches
       .where('ownerId', isEqualTo: _uid)
+      .orderBy('scheduledAt', descending: true)
       .limit(50)
       .snapshots()
-      .map(
-        (s) => s.docs.map(CricketMatch.fromDoc).toList()
-          ..sort(
-            (a, b) => (b.scheduledAt ?? DateTime(0)).compareTo(
-              a.scheduledAt ?? DateTime(0),
-            ),
-          ),
-      );
+      .map((s) => s.docs.map(CricketMatch.fromDoc).toList());
 
   Future<CricketMatch> createMatch({
     required Team teamA,
@@ -74,7 +71,7 @@ class MatchRepository {
       scheduledAt: DateTime.now(),
       sponsorName: tournament?.sponsorName ?? '',
       sponsorText: tournament?.sponsorText ?? '',
-      sponsorLogo: tournament?.sponsorLogo ?? '',
+      sponsorLogoId: tournament?.sponsorLogoId ?? '',
     );
     await doc.set({...m.toMap(), 'createdAt': FieldValue.serverTimestamp()});
     Analytics.log('match_created', {'tournament': tournament == null ? 0 : 1});
@@ -85,7 +82,10 @@ class MatchRepository {
   Future<String> newMatchCode() async {
     for (var attempt = 0; attempt < 10; attempt++) {
       final code = (100000 + _random.nextInt(900000)).toString();
-      final existing = await _matches.where('code', isEqualTo: code).get();
+      final existing = await _matches
+          .where('code', isEqualTo: code)
+          .limit(20)
+          .get();
       final inUse = existing.docs.any((d) {
         final status = d.data()['status'];
         return status == 'scheduled' || status == 'live';
@@ -96,7 +96,10 @@ class MatchRepository {
   }
 
   Future<CricketMatch?> findByCode(String code) async {
-    final snap = await _matches.where('code', isEqualTo: code.trim()).get();
+    final snap = await _matches
+        .where('code', isEqualTo: code.trim())
+        .limit(20)
+        .get();
     final open = snap.docs
         .map(CricketMatch.fromDoc)
         .where(
@@ -125,6 +128,8 @@ class MatchRepository {
       'battingFirstTeamId': battingFirst,
       'xiA': xiA.map((p) => p.id).toList(),
       'xiB': xiB.map((p) => p.id).toList(),
+      // Lets future screens find "matches of this player" with one query.
+      'playerIds': [...xiA, ...xiB].map((p) => p.id).toList(),
       'playerNames': {
         for (final p in [...xiA, ...xiB]) p.id: p.name,
       },
@@ -148,6 +153,7 @@ class MatchRepository {
   Stream<List<MatchMember>> members(String matchId) => _matches
       .doc(matchId)
       .collection('members')
+      .limit(50)
       .snapshots()
       .map((s) => s.docs.map(MatchMember.fromDoc).toList());
 
@@ -283,6 +289,8 @@ class MatchRepository {
                         runsConceded < current.bestRuns)));
         tx.set(playerRefs[e.key]!, {
           'stats': {
+            // Security rules check this match really is finishing now.
+            'lastMatchId': m.id,
             'matches': FieldValue.increment(1),
             'innings': FieldValue.increment(batted ? 1 : 0),
             'notOuts': FieldValue.increment(batted && p['out'] != true ? 1 : 0),

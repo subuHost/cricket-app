@@ -73,7 +73,7 @@ class CricketMatch {
     this.youtubeUrl = '',
     this.sponsorName = '',
     this.sponsorText = '',
-    this.sponsorLogo = '',
+    this.sponsorLogoId = '',
     this.statsApplied = false,
     MatchRules? rules,
     Map<String, dynamic>? awards,
@@ -125,8 +125,8 @@ class CricketMatch {
   String sponsorName;
   String sponsorText;
 
-  /// Small sponsor logo as base64 PNG (kept under ~60 KB).
-  String sponsorLogo;
+  /// Id of the sponsor logo in `logos/` (see LogoRepository), or empty.
+  String sponsorLogoId;
   bool statsApplied;
 
   /// Local rules: wide/no-ball runs, last man standing.
@@ -190,7 +190,7 @@ class CricketMatch {
     'youtubeUrl': youtubeUrl,
     'sponsorName': sponsorName,
     'sponsorText': sponsorText,
-    'sponsorLogo': sponsorLogo,
+    'sponsorLogoId': sponsorLogoId,
     'statsApplied': statsApplied,
     'rules': rules.toMap(),
     'awards': awards,
@@ -234,7 +234,7 @@ class CricketMatch {
       youtubeUrl: m['youtubeUrl'] as String? ?? '',
       sponsorName: m['sponsorName'] as String? ?? '',
       sponsorText: m['sponsorText'] as String? ?? '',
-      sponsorLogo: m['sponsorLogo'] as String? ?? '',
+      sponsorLogoId: m['sponsorLogoId'] as String? ?? '',
       statsApplied: m['statsApplied'] as bool? ?? false,
       rules: MatchRules.fromMap(readMap(m['rules'])),
       awards: readMap(m['awards']),

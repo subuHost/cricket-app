@@ -1,7 +1,9 @@
-import 'dart:convert';
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'package:cricket_app/core/widgets/logo_image.dart';
 
 import 'package:cricket_app/app/config.dart';
 import 'package:cricket_app/core/l10n/strings.dart';
@@ -39,6 +41,32 @@ String _friendly(Object error) {
 }
 
 /// Shows a loading spinner, an error, or the data from a stream.
+/// Shows a Riverpod stream provider: a spinner while loading, a friendly
+/// message on error, otherwise [builder]. While new data loads, the last
+/// data stays on screen.
+class AsyncView<T> extends ConsumerWidget {
+  const AsyncView({super.key, required this.provider, required this.builder});
+
+  final ProviderListenable<AsyncValue<T>> provider;
+  final Widget Function(BuildContext context, T data) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(provider)
+        .when(
+          data: (data) => builder(context, data),
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(_friendly(error), textAlign: TextAlign.center),
+            ),
+          ),
+        );
+  }
+}
+
 class StreamView<T> extends StatelessWidget {
   const StreamView({super.key, required this.stream, required this.builder});
 
@@ -156,18 +184,18 @@ class SponsorBanner extends StatelessWidget {
     super.key,
     required this.name,
     required this.text,
-    this.logo = '',
+    this.logoId = '',
   });
 
   final String name;
   final String text;
 
-  /// Base64 PNG, or empty.
-  final String logo;
+  /// Logo id in `logos/`, or empty.
+  final String logoId;
 
   @override
   Widget build(BuildContext context) {
-    if (name.isEmpty && text.isEmpty && logo.isEmpty) {
+    if (name.isEmpty && text.isEmpty && logoId.isEmpty) {
       return const SizedBox.shrink();
     }
     final scheme = Theme.of(context).colorScheme;
@@ -180,10 +208,15 @@ class SponsorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (logo.isNotEmpty)
-            Image.memory(base64Decode(logo), height: 40, width: 40)
-          else
-            Icon(Icons.campaign, color: scheme.onTertiaryContainer),
+          LogoImage(
+            logoId,
+            height: 40,
+            width: 40,
+            placeholder: Icon(
+              Icons.campaign,
+              color: scheme.onTertiaryContainer,
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text.rich(

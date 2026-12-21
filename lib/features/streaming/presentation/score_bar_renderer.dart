@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -16,12 +15,12 @@ class ScoreBarRenderer {
   static Future<Uint8List> render(
     Map<String, dynamic> live, {
     String sponsor = '',
-    String sponsorLogo = '',
+    Uint8List? sponsorLogo,
   }) async {
     ui.Image? logo;
-    if (sponsorLogo.isNotEmpty) {
+    if (sponsorLogo != null) {
       try {
-        final codec = await ui.instantiateImageCodec(base64Decode(sponsorLogo));
+        final codec = await ui.instantiateImageCodec(sponsorLogo);
         logo = (await codec.getNextFrame()).image;
       } catch (_) {
         logo = null;

@@ -146,7 +146,11 @@ class MatchConfig {
 }
 
 class MatchResult {
-  const MatchResult({this.winnerTeamId, required this.isTie, required this.margin});
+  const MatchResult({
+    this.winnerTeamId,
+    required this.isTie,
+    required this.margin,
+  });
 
   final String? winnerTeamId;
   final bool isTie;
@@ -346,8 +350,7 @@ class ScoringEngine {
     }
 
     // End of over: maiden check and swap ends.
-    final overEnded =
-        ball.isLegal && inn.legalBalls % config.ballsPerOver == 0;
+    final overEnded = ball.isLegal && inn.legalBalls % config.ballsPerOver == 0;
     if (overEnded) {
       if (inn.overBowlerRuns == 0) bowler.maidens++;
       final t = onStrike;
@@ -396,11 +399,7 @@ class ScoringEngine {
   }
 
   /// A batter retiring between balls (retired hurt or retired out).
-  static void _applyRetirement(
-    MatchState state,
-    InningsState inn,
-    Ball ball,
-  ) {
+  static void _applyRetirement(MatchState state, InningsState inn, Ball ball) {
     final wicket = ball.wicket;
     if (wicket == null) return;
     final outId = wicket.playerOutId;
@@ -441,9 +440,10 @@ class ScoringEngine {
     // Names are filled in by the scorecard builder; here we keep ids.
     return switch (wicket.kind) {
       WicketKind.bowled => 'b {$bowlerId}',
-      WicketKind.caught => wicket.fielderId == bowlerId
-          ? 'c & b {$bowlerId}'
-          : 'c ${_fielder(wicket.fielderId)} b {$bowlerId}',
+      WicketKind.caught =>
+        wicket.fielderId == bowlerId
+            ? 'c & b {$bowlerId}'
+            : 'c ${_fielder(wicket.fielderId)} b {$bowlerId}',
       WicketKind.lbw => 'lbw b {$bowlerId}',
       WicketKind.stumped => 'st ${_fielder(wicket.fielderId)} b {$bowlerId}',
       WicketKind.hitWicket => 'hit wicket b {$bowlerId}',

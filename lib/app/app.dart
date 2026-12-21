@@ -173,10 +173,21 @@ class _HomePageState extends State<HomePage> {
     // Tapping a match alert opens that match.
     FirebaseMessaging.instance.getInitialMessage().then(_openAlert).ignore();
     _openedSub = FirebaseMessaging.onMessageOpenedApp.listen(_openAlert);
+    // A link opened before sign-in.
+    pendingLink.addListener(_openPendingLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingLink());
+  }
+
+  void _openPendingLink() {
+    final link = pendingLink.value;
+    if (link == null || !mounted) return;
+    pendingLink.value = null;
+    context.push(link);
   }
 
   @override
   void dispose() {
+    pendingLink.removeListener(_openPendingLink);
     _openedSub?.cancel();
     super.dispose();
   }

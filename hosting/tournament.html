@@ -47,7 +47,7 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { watchTournament, watchTournamentMatches, pointsTable, playerTotals, esc, logoSrc } from "./live.js?v=4";
+import { watchTournament, watchTournamentMatches, pointsTable, playerTotals, esc, logoSrc } from "./live.js?v=5";
 window.__ok = true;
 
 const app = document.getElementById("app");
@@ -65,6 +65,7 @@ if (!id) {
   document.getElementById("title").textContent = "No tournament selected";
   fail("Open this page from a tournament link shared from the app.");
 } else {
+  window.addEventListener("logo-loaded", () => render());
   watchTournament(id, (t) => { tournament = t; render(); }, fail);
   watchTournamentMatches(id, (list) => { matches = list; render(); }, fail);
 }
@@ -79,8 +80,8 @@ function teamNames() {
 }
 
 function sponsor(t) {
-  if (!t.sponsorName && !t.sponsorText && !t.sponsorLogo) return "";
-  const logo = logoSrc(t.sponsorLogo);
+  if (!t.sponsorName && !t.sponsorText && !t.sponsorLogoId) return "";
+  const logo = logoSrc(t.sponsorLogoId);
   return `<div class="card sponsor">${logo ? `<img src="${logo}" alt="">` : ""}<div><b>${esc(t.sponsorName)}</b> ${esc(t.sponsorText)}</div></div>`;
 }
 

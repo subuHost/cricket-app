@@ -21,11 +21,8 @@ class Recorder {
   String nonStriker = 'a2';
   String bowler = 'b1';
 
-  MatchState get state => ScoringEngine.replay(
-    cfg,
-    balls,
-    secondInningsStarted: innings == 1,
-  );
+  MatchState get state =>
+      ScoringEngine.replay(cfg, balls, secondInningsStarted: innings == 1);
 
   void ball({
     int bat = 0,
@@ -65,7 +62,10 @@ void main() {
       r.ball(bat: 0);
       r.ball(bat: 2);
       r.ball(bat: 0);
-      r.ball(bat: 1, nextBowler: 'b2'); // odd run then over ends: a2 keeps strike
+      r.ball(
+        bat: 1,
+        nextBowler: 'b2',
+      ); // odd run then over ends: a2 keeps strike
       final inn = r.state.current!;
       expect(inn.runs, 8);
       expect(inn.legalBalls, 6);
@@ -204,18 +204,22 @@ void main() {
     });
 
     test('ball labels', () {
-      Ball b({int bat = 0, ExtraType e = ExtraType.none, int x = 0, Wicket? w}) =>
-          Ball(
-            seq: 1,
-            innings: 0,
-            strikerId: 's',
-            nonStrikerId: 'n',
-            bowlerId: 'b',
-            batRuns: bat,
-            extra: e,
-            extraRuns: x,
-            wicket: w,
-          );
+      Ball b({
+        int bat = 0,
+        ExtraType e = ExtraType.none,
+        int x = 0,
+        Wicket? w,
+      }) => Ball(
+        seq: 1,
+        innings: 0,
+        strikerId: 's',
+        nonStrikerId: 'n',
+        bowlerId: 'b',
+        batRuns: bat,
+        extra: e,
+        extraRuns: x,
+        wicket: w,
+      );
       expect(b().label, '•');
       expect(b(bat: 4).label, '4');
       expect(b(e: ExtraType.wide).label, 'Wd');
@@ -223,7 +227,9 @@ void main() {
       expect(b(e: ExtraType.noBall, bat: 4).label, '4Nb');
       expect(b(e: ExtraType.legBye, x: 1).label, '1Lb');
       expect(
-        b(w: const Wicket(kind: WicketKind.bowled, playerOutId: 's')).label,
+        b(
+          w: const Wicket(kind: WicketKind.bowled, playerOutId: 's'),
+        ).label,
         'W',
       );
     });
@@ -240,8 +246,20 @@ void main() {
             maxLegalBalls: 120,
             winnerTeamId: 'A',
             innings: [
-              InningsSummary(teamId: 'A', runs: 150, wickets: 5, legalBalls: 120, allOut: false),
-              InningsSummary(teamId: 'B', runs: 100, wickets: 10, legalBalls: 90, allOut: true),
+              InningsSummary(
+                teamId: 'A',
+                runs: 150,
+                wickets: 5,
+                legalBalls: 120,
+                allOut: false,
+              ),
+              InningsSummary(
+                teamId: 'B',
+                runs: 100,
+                wickets: 10,
+                legalBalls: 90,
+                allOut: true,
+              ),
             ],
           ),
         ],
@@ -260,7 +278,9 @@ void main() {
     test('round robin covers every pair once', () {
       final f = roundRobin(['A', 'B', 'C', 'D', 'E']);
       expect(f.length, 10);
-      final pairs = f.map((x) => ([x.teamAId, x.teamBId]..sort()).join()).toSet();
+      final pairs = f
+          .map((x) => ([x.teamAId, x.teamBId]..sort()).join())
+          .toSet();
       expect(pairs.length, 10);
       // No team plays twice in a round.
       for (var round = 1; round <= 5; round++) {

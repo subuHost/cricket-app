@@ -49,3 +49,6 @@ app.*.map.json
 
 # Cloud Functions
 functions/node_modules/
+
+# Node
+node_modules/

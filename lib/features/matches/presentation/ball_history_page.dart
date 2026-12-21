@@ -154,7 +154,7 @@ class _EditBallDialogState extends State<_EditBallDialog> {
     try {
       if (delete) {
         final rest = widget.balls.where((x) => x.seq != b.seq).toList();
-        final state = MatchScoring.stateFor(m, rest);
+        final state = MatchScoring.afterRemoving(m, b, rest);
         await context
             .read(matchRepositoryProvider)
             .undoBall(m, b, MatchScoring.snapshotFor(m, state));

@@ -11,19 +11,27 @@ class MatchSnapshot {
     required this.names,
     required this.teamNames,
     required this.teamShortNames,
+    this.squads = const {},
   });
 
   final MatchState state;
+
+  /// Playing XI of each team (team id -> player ids). Every player in an XI
+  /// gets a stats row, so a match counts for players who didn't bat or bowl.
+  final Map<String, List<String>> squads;
   final Map<String, String> names;
   final Map<String, String> teamNames;
   final Map<String, String> teamShortNames;
 
   String _name(String? id) => id == null ? '' : (names[id] ?? 'Player');
 
-  String _resolve(String text) => text.replaceAllMapped(
-    RegExp(r'\{([^}]*)\}'),
-    (m) => m[1]!.isEmpty ? '' : _name(m[1]),
-  ).replaceAll(RegExp(r'\s+'), ' ').trim();
+  String _resolve(String text) => text
+      .replaceAllMapped(
+        RegExp(r'\{([^}]*)\}'),
+        (m) => m[1]!.isEmpty ? '' : _name(m[1]),
+      )
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   int get _bpo => state.config.ballsPerOver;
 
@@ -172,6 +180,11 @@ class MatchSnapshot {
         'runOuts': 0,
       },
     );
+    for (final MapEntry(key: teamId, value: ids) in squads.entries) {
+      for (final id in ids) {
+        row(id, teamId);
+      }
+    }
     for (final inn in state.innings) {
       for (final b in inn.batters.values) {
         row(b.playerId, inn.battingTeamId)

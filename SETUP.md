@@ -43,7 +43,7 @@ Copy the **SHA1** of the `debug` variant. In Firebase console > Project settings
 2. Put your project id into `.firebaserc` (replace `YOUR-PROJECT-ID`).
 3. Deploy:
    ```
-   firebase deploy --only firestore:rules,hosting
+   firebase deploy --only firestore,hosting
    ```
 4. The scorecard is now at `https://YOUR-PROJECT-ID.web.app/?m=MATCH_ID`. Put `https://YOUR-PROJECT-ID.web.app` into `lib/app/config.dart` as `scorecardBaseUrl`.
 

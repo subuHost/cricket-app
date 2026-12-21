@@ -18,7 +18,7 @@ class Tournament {
     this.startDate,
     this.sponsorName = '',
     this.sponsorText = '',
-    this.sponsorLogo = '',
+    this.sponsorLogoId = '',
   }) : teamIds = teamIds ?? [];
 
   final String id;
@@ -31,7 +31,7 @@ class Tournament {
   DateTime? startDate;
   String sponsorName;
   String sponsorText;
-  String sponsorLogo;
+  String sponsorLogoId;
 
   Map<String, dynamic> toMap() => {
     'name': name,
@@ -43,7 +43,7 @@ class Tournament {
     'startDate': startDate == null ? null : Timestamp.fromDate(startDate!),
     'sponsorName': sponsorName,
     'sponsorText': sponsorText,
-    'sponsorLogo': sponsorLogo,
+    'sponsorLogoId': sponsorLogoId,
   };
 
   static Tournament fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -59,7 +59,7 @@ class Tournament {
       startDate: (m['startDate'] as Timestamp?)?.toDate(),
       sponsorName: m['sponsorName'] as String? ?? '',
       sponsorText: m['sponsorText'] as String? ?? '',
-      sponsorLogo: m['sponsorLogo'] as String? ?? '',
+      sponsorLogoId: m['sponsorLogoId'] as String? ?? '',
     );
   }
 }

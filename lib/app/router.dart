@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:cricket_app/app/app.dart';
@@ -12,13 +13,16 @@ abstract final class AppRoutes {
   static String tournament(String id) => '/t/$id';
 }
 
+/// A link that arrived before the person was signed in. The home screen
+/// opens it on top of itself, so Back returns to the app, not out of it.
+final pendingLink = ValueNotifier<String?>(null);
+
 /// Builds the app's router.
 ///
 /// Links such as `cricketapp://open/m/<matchId>` open a match directly. If the
 /// person is not signed in yet, the link is kept and opened after sign-in.
 GoRouter buildRouter({AuthService? auth}) {
   final authService = auth ?? AuthService.instance;
-  String? pending;
 
   bool ready() {
     final profile = authService.profile;
@@ -34,17 +38,9 @@ GoRouter buildRouter({AuthService? auth}) {
     redirect: (context, state) {
       final location = state.uri.toString();
       final atHome = state.matchedLocation == AppRoutes.home;
-      if (!ready()) {
-        if (!atHome) {
-          pending = location;
-          return AppRoutes.home;
-        }
-        return null;
-      }
-      if (atHome && pending != null) {
-        final next = pending;
-        pending = null;
-        return next;
+      if (!ready() && !atHome) {
+        pendingLink.value = location;
+        return AppRoutes.home;
       }
       return null;
     },

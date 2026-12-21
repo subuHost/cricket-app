@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:cricket_app/core/data/logo_repository.dart';
 import 'package:cricket_app/features/auth/data/auth_service.dart';
 import 'package:cricket_app/features/matches/data/match_repository.dart';
 import 'package:cricket_app/features/players/data/player_repository.dart';
@@ -23,6 +24,10 @@ String? Function() _uid(Ref ref) {
   final auth = ref.watch(authServiceProvider);
   return () => auth.uid;
 }
+
+final logoRepositoryProvider = Provider<LogoRepository>(
+  (ref) => LogoRepository(ref.watch(firestoreProvider), _uid(ref)),
+);
 
 final playerRepositoryProvider = Provider<PlayerRepository>(
   (ref) => PlayerRepository(ref.watch(firestoreProvider), _uid(ref)),

@@ -1,6 +1,4 @@
-import 'package:cricket_app/core/providers.dart';
-
-import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:image_picker/image_picker.dart';
@@ -8,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
+import 'package:cricket_app/core/providers.dart';
 import 'package:cricket_app/core/widgets/common.dart';
+import 'package:cricket_app/core/widgets/logo_image.dart';
 
-/// Picks a logo from the gallery and shrinks it to at most 200 px, returned
-/// as base64 PNG. Small enough to keep inside the match document, so no
-/// paid file storage is needed.
-Future<String?> pickSponsorLogo() async {
+/// Picks a logo from the gallery and shrinks it to at most 200 px PNG.
+/// Small enough for a Firestore document (`logos/`), so no paid file
+/// storage is needed.
+Future<Uint8List?> pickSponsorLogo() async {
   final file = await ImagePicker().pickImage(source: ImageSource.gallery);
   if (file == null) return null;
   final bytes = await file.readAsBytes();
@@ -36,18 +36,19 @@ Future<String?> pickSponsorLogo() async {
   if (data.length > 150 * 1024) {
     throw 'This logo is too detailed. Please pick a simpler image.';
   }
-  return base64Encode(data);
+  return data;
 }
 
 /// Logo preview with Change / Remove buttons, used in sponsor forms.
 class SponsorLogoField extends StatelessWidget {
   const SponsorLogoField({
     super.key,
-    required this.logo,
+    required this.logoId,
     required this.onChanged,
   });
 
-  final String logo;
+  /// Logo id in `logos/`, or empty.
+  final String logoId;
   final ValueChanged<String> onChanged;
 
   @override
@@ -63,25 +64,27 @@ class SponsorLogoField extends StatelessWidget {
               border: Border.all(color: Colors.black12),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: logo.isEmpty
-                ? const Icon(Icons.image_outlined)
-                : Image.memory(base64Decode(logo), fit: BoxFit.contain),
+            child: LogoImage(
+              logoId,
+              placeholder: const Icon(Icons.image_outlined),
+            ),
           ),
           const SizedBox(width: 12),
           TextButton(
             onPressed: () async {
               try {
+                final logos = context.read(logoRepositoryProvider);
                 final picked = await pickSponsorLogo();
-                if (picked != null) onChanged(picked);
+                if (picked != null) onChanged(await logos.save(picked));
               } catch (e) {
                 if (context.mounted) showMessage(context, e.toString());
               }
             },
             child: Text(
-              logo.isEmpty ? tr('Add sponsor logo') : tr('Change logo'),
+              logoId.isEmpty ? tr('Add sponsor logo') : tr('Change logo'),
             ),
           ),
-          if (logo.isNotEmpty)
+          if (logoId.isNotEmpty)
             TextButton(
               onPressed: () => onChanged(''),
               child: Text(tr('Remove')),
@@ -96,7 +99,7 @@ class SponsorLogoField extends StatelessWidget {
 Future<void> editMatchSponsor(BuildContext context, CricketMatch m) async {
   final name = TextEditingController(text: m.sponsorName);
   final text = TextEditingController(text: m.sponsorText);
-  var logo = m.sponsorLogo;
+  var logo = m.sponsorLogoId;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -115,7 +118,7 @@ Future<void> editMatchSponsor(BuildContext context, CricketMatch m) async {
                 decoration: InputDecoration(labelText: tr('Sponsor message')),
               ),
               SponsorLogoField(
-                logo: logo,
+                logoId: logo,
                 onChanged: (v) => setLocal(() => logo = v),
               ),
             ],
@@ -140,7 +143,7 @@ Future<void> editMatchSponsor(BuildContext context, CricketMatch m) async {
     () => context.read(matchRepositoryProvider).updateMatchFields(m.id, {
       'sponsorName': name.text.trim(),
       'sponsorText': text.text.trim(),
-      'sponsorLogo': logo,
+      'sponsorLogoId': logo,
     }),
   );
 }
