@@ -130,6 +130,7 @@ class MatchTile extends StatelessWidget {
       MatchStatus.live => 'Live',
       MatchStatus.completed || MatchStatus.abandoned => match.resultText,
       MatchStatus.scheduled => [
+        if (match.group != null) '${tr('Group')} ${match.group}',
         if (match.round != null) 'Round ${match.round}',
         '${match.overs} ${tr('Overs')}',
         if (match.ground.isNotEmpty) match.ground,

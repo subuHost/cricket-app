@@ -3,11 +3,14 @@
 /// Uses the "circle method": one team stays fixed and the rest rotate, so
 /// each round has every team playing at most once.
 class Fixture {
-  const Fixture(this.round, this.teamAId, this.teamBId);
+  const Fixture(this.round, this.teamAId, this.teamBId, {this.group});
 
   final int round;
   final String teamAId;
   final String teamBId;
+
+  /// Group name ("A", "B" ...) for group-stage fixtures, else null.
+  final String? group;
 }
 
 List<Fixture> roundRobin(List<String> teamIds) {

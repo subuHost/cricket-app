@@ -18,6 +18,8 @@ import 'package:cricket_app/features/matches/presentation/match_page.dart';
 import 'package:cricket_app/features/matches/presentation/matches_page.dart';
 import 'package:cricket_app/features/matches/presentation/sponsor_editor.dart';
 import 'package:cricket_app/features/teams/presentation/teams_page.dart';
+import 'package:cricket_app/features/tournaments/domain/tournament_stages.dart';
+import 'package:cricket_app/features/tournaments/presentation/stages_view.dart';
 
 class TournamentsPage extends StatelessWidget {
   const TournamentsPage({super.key});
@@ -218,8 +220,9 @@ class TournamentPage extends StatelessWidget {
       builder: (context, t) {
         if (t == null) return const Scaffold(body: EmptyState('Not found'));
         final isOwner = t.ownerId == AuthService.instance.uid;
+        final showKnockouts = t.qualifiersPerGroup > 0 || t.hasKnockouts;
         return DefaultTabController(
-          length: 4,
+          length: showKnockouts ? 5 : 4,
           child: Scaffold(
             appBar: AppBar(
               title: Text(t.name),
@@ -272,6 +275,7 @@ class TournamentPage extends StatelessWidget {
                 tabs: [
                   Tab(text: tr('Fixtures')),
                   Tab(text: tr('Points table')),
+                  if (showKnockouts) Tab(text: tr('Knockouts')),
                   Tab(text: tr('Leaderboard')),
                   Tab(text: tr('Teams')),
                 ],
@@ -283,7 +287,13 @@ class TournamentPage extends StatelessWidget {
               builder: (context, matches) => TabBarView(
                 children: [
                   _Fixtures(tournament: t, matches: matches, isOwner: isOwner),
-                  _PointsTableView(tournament: t, matches: matches),
+                  GroupStandingsView(tournament: t, matches: matches),
+                  if (showKnockouts)
+                    KnockoutView(
+                      tournament: t,
+                      matches: matches,
+                      isOwner: isOwner,
+                    ),
                   _Leaderboard(matches: matches),
                   _TournamentTeams(tournament: t, isOwner: isOwner),
                 ],
@@ -326,19 +336,9 @@ class _Fixtures extends StatelessWidget {
               children: [
                 if (matches.isEmpty && tournament.teamIds.length >= 2)
                   FilledButton.icon(
-                    onPressed: () async {
-                      var count = 0;
-                      final ok = await runSafely(context, () async {
-                        count = await context
-                            .read(tournamentRepositoryProvider)
-                            .generateRoundRobin(tournament);
-                      });
-                      if (ok && context.mounted) {
-                        showMessage(context, '$count matches created');
-                      }
-                    },
+                    onPressed: () => _createFixtures(context),
                     icon: const Icon(Icons.auto_awesome),
-                    label: Text(tr('Create round-robin fixtures')),
+                    label: Text(tr('Create fixtures')),
                   ),
                 OutlinedButton.icon(
                   onPressed: () => Navigator.push(
@@ -357,87 +357,61 @@ class _Fixtures extends StatelessWidget {
           EmptyState(
             tournament.teamIds.length < 2 ? tr('Add teams') : tr('Fixtures'),
           ),
-        for (final m in matches) MatchTile(match: m),
+        ..._sections(),
       ],
     );
   }
-}
 
-class _PointsTableView extends StatelessWidget {
-  const _PointsTableView({required this.tournament, required this.matches});
-
-  final Tournament tournament;
-  final List<CricketMatch> matches;
-
-  @override
-  Widget build(BuildContext context) {
-    final names = <String, String>{};
-    for (final m in matches) {
-      names[m.teamA.id] = m.teamA.name;
-      names[m.teamB.id] = m.teamB.name;
+  /// Matches under headings: each group, then each knockout round.
+  List<Widget> _sections() {
+    final stages = TournamentStages(tournament, matches);
+    final groups = <String, List<CricketMatch>>{};
+    for (final m in stages.groupMatches) {
+      groups.putIfAbsent(m.group ?? '', () => []).add(m);
     }
-    final completed = [
-      for (final m in matches)
-        if (m.status == MatchStatus.completed && m.inningsSummaries.isNotEmpty)
-          CompletedMatch(
-            teamAId: m.teamA.id,
-            teamBId: m.teamB.id,
-            maxLegalBalls: m.overs * m.ballsPerOver,
-            innings: m.inningsSummaries,
-            winnerTeamId: m.winnerTeamId,
-            isTie: m.isTie,
-          )
-        else if (m.status == MatchStatus.abandoned)
-          CompletedMatch(
-            teamAId: m.teamA.id,
-            teamBId: m.teamB.id,
-            maxLegalBalls: m.overs * m.ballsPerOver,
-            innings: const [],
-            noResult: true,
-          ),
+    final names = groups.keys.toList()..sort();
+    final rounds = tournament.hasKnockouts
+        ? Knockout.rounds(tournament.knockoutSeeds.length)
+        : 0;
+    final knockouts = [...stages.knockoutMatches]
+      ..sort((a, b) {
+        final r = a.koRound!.compareTo(b.koRound!);
+        return r != 0 ? r : a.koSlot!.compareTo(b.koSlot!);
+      });
+    int? lastRound;
+    return [
+      for (final g in names) ...[
+        if (names.length > 1 || g.isNotEmpty) SectionTitle('${tr('Group')} $g'),
+        for (final m in groups[g]!) MatchTile(match: m),
+      ],
+      for (final m in knockouts) ...[
+        if (m.koRound != lastRound && rounds > 0)
+          SectionTitle(knockoutRoundName(lastRound = m.koRound!, rounds)),
+        MatchTile(match: m),
+      ],
     ];
-    final rows = PointsTable.build(tournament.teamIds, completed);
-    final style = Theme.of(context).textTheme.labelMedium;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SingleChildScrollView(
-        child: DataTable(
-          columnSpacing: 18,
-          columns: [
-            DataColumn(label: Text('Team', style: style)),
-            DataColumn(label: Text('P', style: style), numeric: true),
-            DataColumn(label: Text('W', style: style), numeric: true),
-            DataColumn(label: Text('L', style: style), numeric: true),
-            DataColumn(label: Text('T/NR', style: style), numeric: true),
-            DataColumn(label: Text('Pts', style: style), numeric: true),
-            DataColumn(label: Text('NRR', style: style), numeric: true),
-          ],
-          rows: [
-            for (final r in rows)
-              DataRow(
-                cells: [
-                  DataCell(Text(names[r.teamId] ?? r.teamId)),
-                  DataCell(Text('${r.played}')),
-                  DataCell(Text('${r.won}')),
-                  DataCell(Text('${r.lost}')),
-                  DataCell(Text('${r.tied + r.noResult}')),
-                  DataCell(
-                    Text(
-                      '${r.points}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  DataCell(
-                    Text(
-                      '${r.netRunRate >= 0 ? '+' : ''}${r.netRunRate.toStringAsFixed(3)}',
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
+  }
+
+  Future<void> _createFixtures(BuildContext context) async {
+    final setup = await showDialog<StageSetup>(
+      context: context,
+      builder: (_) => StageSetupDialog(teamCount: tournament.teamIds.length),
     );
+    if (setup == null || !context.mounted) return;
+    var count = 0;
+    final ok = await runSafely(context, () async {
+      count = await context
+          .read(tournamentRepositoryProvider)
+          .createGroupStage(
+            tournament,
+            groupCount: setup.groups,
+            qualifiers: setup.qualifiers,
+            shuffle: setup.shuffle,
+          );
+    });
+    if (ok && context.mounted) {
+      showMessage(context, '$count ${tr('matches')}');
+    }
   }
 }
 
@@ -649,6 +623,11 @@ class _TournamentTeamsState extends State<_TournamentTeams> {
       future: _teams,
       builder: (context, snap) => ListView(
         children: [
+          TournamentEntriesSection(
+            tournament: widget.tournament,
+            isOwner: widget.isOwner,
+            myUid: AuthService.instance.uid,
+          ),
           if (widget.isOwner)
             ListTile(
               leading: const Icon(Icons.group_add),

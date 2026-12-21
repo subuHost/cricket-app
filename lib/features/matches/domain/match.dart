@@ -49,6 +49,10 @@ class CricketMatch {
     required this.teamB,
     this.tournamentId,
     this.round,
+    this.group,
+    this.stage,
+    this.koRound,
+    this.koSlot,
     this.overs = 10,
     this.ballsPerOver = 6,
     this.playersPerSide = 11,
@@ -99,6 +103,20 @@ class CricketMatch {
   final TeamRef teamB;
   final String? tournamentId;
   final int? round;
+
+  /// Group-stage name ("A", "B" ...) for a group match, else null.
+  final String? group;
+
+  /// "knockout" for knockout matches; null (or "group") for league and group
+  /// matches. Added in 1.4.
+  final String? stage;
+
+  /// Knockout round (1 = first round, last = final) and position in it.
+  final int? koRound;
+  final int? koSlot;
+
+  bool get isKnockout => stage == knockoutStage;
+  static const knockoutStage = 'knockout';
   int overs;
   int ballsPerOver;
   int playersPerSide;
@@ -185,6 +203,10 @@ class CricketMatch {
     'teamIds': [teamA.id, teamB.id],
     'tournamentId': tournamentId,
     'round': round,
+    if (group != null) 'group': group,
+    if (stage != null) 'stage': stage,
+    if (koRound != null) 'koRound': koRound,
+    if (koSlot != null) 'koSlot': koSlot,
     'overs': overs,
     'ballsPerOver': ballsPerOver,
     'playersPerSide': playersPerSide,
@@ -231,6 +253,10 @@ class CricketMatch {
       teamB: TeamRef.fromMap(readMap(m['teamB'])),
       tournamentId: m['tournamentId'] as String?,
       round: (m['round'] as num?)?.toInt(),
+      group: m['group'] as String?,
+      stage: m['stage'] as String?,
+      koRound: (m['koRound'] as num?)?.toInt(),
+      koSlot: (m['koSlot'] as num?)?.toInt(),
       overs: readInt(m['overs'], 10),
       ballsPerOver: readInt(m['ballsPerOver'], 6),
       playersPerSide: readInt(m['playersPerSide'], 11),

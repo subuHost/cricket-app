@@ -24,6 +24,9 @@
   th { color: var(--muted); font-weight: 600; font-size: 12px; }
   h2 { font-size: 15px; margin: 18px 4px 8px; }
   .award { background: #fef3c7; }
+  tr.q td { background: #ecfdf3; }
+  .tie { display: flex; justify-content: space-between; gap: 8px; }
+  .tie .win { font-weight: 700; color: var(--green); }
   .sponsor { background: #fef3c7; display: flex; gap: 12px; align-items: center; }
   .sponsor img { height: 44px; max-width: 88px; object-fit: contain; }
 </style>
@@ -33,6 +36,7 @@
 <nav id="tabs" hidden>
   <button data-tab="fixtures" class="on">Fixtures</button>
   <button data-tab="table">Points table</button>
+  <button data-tab="knockouts" hidden>Knockouts</button>
   <button data-tab="leaders">Top players</button>
 </nav>
 <main id="app"></main>
@@ -47,7 +51,7 @@ window.addEventListener("error", function (e) { if (!window.__ok) showLoadError(
 setTimeout(function () { if (!window.__ok) showLoadError("The page took too long to load."); }, 15000);
 </script>
 <script type="module">
-import { watchTournament, watchTournamentMatches, pointsTable, playerTotals, esc, logoSrc } from "./live.js?v=5";
+import { watchTournament, watchTournamentMatches, groupTables, knockoutBracket, roundName, playerTotals, esc, logoSrc } from "./live.js?v=6";
 window.__ok = true;
 
 const app = document.getElementById("app");
@@ -85,25 +89,63 @@ function sponsor(t) {
   return `<div class="card sponsor">${logo ? `<img src="${logo}" alt="">` : ""}<div><b>${esc(t.sponsorName)}</b> ${esc(t.sponsorText)}</div></div>`;
 }
 
+function matchCard(m) {
+  const l = m.live || {};
+  const line = m.status === "completed" ? esc(m.resultText)
+    : m.status === "live" ? `<span class="live">● LIVE</span> ${esc(l.battingTeam ?? "")} ${l.runs ?? ""}/${l.wickets ?? ""} (${esc(l.overs ?? "")}) · ${esc(l.status ?? "")}`
+    : m.status === "abandoned" ? "Abandoned" : `Upcoming${m.round ? ` · Round ${m.round}` : ""}`;
+  return `<a class="card" href="./?m=${encodeURIComponent(m.id)}"><b>${esc(m.teamA?.name)} vs ${esc(m.teamB?.name)}</b><div class="muted">${line}</div></a>`;
+}
+
 function fixtures() {
   if (!matches.length) return '<div class="card">No matches yet.</div>';
   const order = { live: 0, scheduled: 1, completed: 2, abandoned: 3 };
-  const list = [...matches].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || (a.round ?? 0) - (b.round ?? 0));
-  return list.map((m) => {
-    const l = m.live || {};
-    const line = m.status === "completed" ? esc(m.resultText)
-      : m.status === "live" ? `<span class="live">● LIVE</span> ${esc(l.battingTeam ?? "")} ${l.runs ?? ""}/${l.wickets ?? ""} (${esc(l.overs ?? "")}) · ${esc(l.status ?? "")}`
-      : m.status === "abandoned" ? "Abandoned" : `Upcoming${m.round ? ` · Round ${m.round}` : ""}`;
-    return `<a class="card" href="./?m=${encodeURIComponent(m.id)}"><b>${esc(m.teamA?.name)} vs ${esc(m.teamB?.name)}</b><div class="muted">${line}</div></a>`;
-  }).join("");
+  const sorted = [...matches].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || (a.round ?? 0) - (b.round ?? 0));
+  const knockouts = sorted.filter((m) => m.stage === "knockout");
+  const groupMatches = sorted.filter((m) => m.stage !== "knockout");
+  const groups = [...new Set(groupMatches.map((m) => m.group ?? ""))].sort();
+  let html = "";
+  // Knockouts first: once they start they are what people come to see.
+  if (knockouts.length) {
+    const total = knockoutBracket(tournament.knockoutSeeds, matches).length;
+    const rounds = [...new Set(knockouts.map((m) => m.koRound))].sort((a, b) => b - a);
+    for (const r of rounds) {
+      html += `<h2>${esc(total ? roundName(r, total) : "Knockouts")}</h2>` + knockouts.filter((m) => m.koRound === r).map(matchCard).join("");
+    }
+  }
+  for (const g of groups) {
+    if (groups.length > 1 || g) html += `<h2>Group ${esc(g)}</h2>`;
+    html += groupMatches.filter((m) => (m.group ?? "") === g).map(matchCard).join("");
+  }
+  return html;
 }
 
 function table() {
   const names = teamNames();
-  const rows = pointsTable(tournament.teamIds, matches);
-  return `<div class="card"><table><tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T/NR</th><th>Pts</th><th>NRR</th></tr>
-    ${rows.map((r) => `<tr><td>${esc(names[r.teamId] ?? "Team")}</td><td>${r.p}</td><td>${r.w}</td><td>${r.l}</td><td>${r.t + r.nr}</td><td><b>${r.pts}</b></td><td>${r.nrr >= 0 ? "+" : ""}${r.nrr.toFixed(3)}</td></tr>`).join("")}
-  </table><p class="muted">2 points for a win, 1 for a tie or no result.</p></div>`;
+  const going = tournament.qualifiersPerGroup || 0;
+  const tables = groupTables(tournament, matches);
+  return tables.map((g) => `${g.name ? `<h2>Group ${esc(g.name)}</h2>` : ""}<div class="card"><table><tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T/NR</th><th>Pts</th><th>NRR</th></tr>
+    ${g.rows.map((r, i) => `<tr${i < going ? ' class="q"' : ""}><td>${i + 1}. ${esc(names[r.teamId] ?? "Team")}</td><td>${r.p}</td><td>${r.w}</td><td>${r.l}</td><td>${r.t + r.nr}</td><td><b>${r.pts}</b></td><td>${r.nrr >= 0 ? "+" : ""}${r.nrr.toFixed(3)}</td></tr>`).join("")}
+  </table></div>`).join("") + `<p class="muted">2 points for a win, 1 for a tie or no result.${going ? ` Shaded teams go to the knockouts (top ${going}${tables.length > 1 ? " of each group" : ""}).` : ""}</p>`;
+}
+
+function knockouts() {
+  const names = teamNames();
+  const name = (id) => (id == null ? "To be decided" : esc(names[id] ?? "Team"));
+  const bracket = knockoutBracket(tournament.knockoutSeeds, matches);
+  if (!bracket.length) return '<div class="card">Knockouts start when the group stage is over.</div>';
+  const champion = bracket[bracket.length - 1][0].winner;
+  let html = champion ? `<div class="card award">🏆 <b>Champions:</b> ${name(champion)}</div>` : "";
+  for (const round of bracket) {
+    html += `<h2>${roundName(round[0].round, bracket.length)}</h2>`;
+    for (const t of round) {
+      if (t.bye) { html += `<div class="card"><b>${name(t.a)}</b><div class="muted">Goes through with a bye</div></div>`; continue; }
+      const side = (id) => `<span class="${t.winner && t.winner === id ? "win" : ""}">${name(id)}</span>`;
+      const body = `<div class="tie">${side(t.a)}<span class="muted">vs</span>${side(t.b)}</div><div class="muted">${t.match ? esc(t.match.status === "completed" ? t.match.resultText : t.match.status === "live" ? "Live now" : t.match.status === "abandoned" ? "No result" : "Upcoming") : "Not started"}</div>`;
+      html += t.match ? `<a class="card" href="./?m=${encodeURIComponent(t.match.id)}">${body}</a>` : `<div class="card">${body}</div>`;
+    }
+  }
+  return html + '<p class="muted">If a knockout match has no result, the higher-placed team goes through.</p>';
 }
 
 function leaders() {
@@ -130,7 +172,9 @@ function render() {
   document.title = `${tournament.name} | Tournament`;
   document.getElementById("meta").textContent = [tournament.city, `${tournament.overs} overs`, `${(tournament.teamIds || []).length} teams`].filter(Boolean).join(" · ");
   document.getElementById("tabs").hidden = false;
-  app.innerHTML = sponsor(tournament) + (tab === "fixtures" ? fixtures() : tab === "table" ? table() : leaders());
+  document.querySelector('[data-tab="knockouts"]').hidden = !(tournament.qualifiersPerGroup > 0 || (tournament.knockoutSeeds || []).length >= 2);
+  const view = { fixtures, table, knockouts, leaders }[tab] || fixtures;
+  app.innerHTML = sponsor(tournament) + view();
 }
 </script>
 </body>

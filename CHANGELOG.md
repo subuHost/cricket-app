@@ -6,6 +6,15 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Tournament groups and knockouts: the organiser creates fixtures as one
+  league or as groups (drawn at random or in the order teams were added) and
+  picks how many teams go through. Each group has its own points table with
+  the qualifying places marked. A new Knockouts tab seeds the bracket from the
+  tables (group winners first, byes for top seeds when needed), and the next
+  round's matches are created once both teams are known. The web tournament
+  page shows the group tables and the bracket.
+- Teams from other people can ask to play in a tournament from its Teams tab;
+  the organiser approves or rejects each request.
 - Auto commentary: every ball gets a commentary line in English and Hindi,
   written by the scoring engine (runs, boundaries, extras, wickets with the
   fielder and the batter's score, end of over, fifties, hundreds, hat-tricks,
