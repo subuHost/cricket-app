@@ -215,4 +215,10 @@ const _hi = <String, String>{
   'Enter a target': 'लक्ष्य लिखें',
   'Suggest target': 'लक्ष्य सुझाएँ',
   'The suggested target is an estimate based on overs and wickets left, not official DLS. You can change it.': 'सुझाया गया लक्ष्य बचे ओवर और विकेट पर आधारित अनुमान है, आधिकारिक DLS नहीं। आप इसे बदल सकते हैं।',
+  // Commentary (step 23)
+  'Commentary': 'कमेंट्री',
+  'innings': 'पारी',
+  'All balls': 'सभी गेंदें',
+  'Key moments': 'खास पल',
+  'No key moments yet': 'अभी कोई खास पल नहीं',
 };

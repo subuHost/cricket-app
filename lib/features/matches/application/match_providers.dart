@@ -29,3 +29,9 @@ final liveMatchesProvider = StreamProvider.autoDispose<List<CricketMatch>>(
 final myMatchesProvider = StreamProvider.autoDispose<List<CricketMatch>>(
   (ref) => ref.watch(matchRepositoryProvider).myMatches(),
 );
+
+/// Every ball of a match, oldest first (for the full commentary).
+final matchBallsProvider = StreamProvider.autoDispose
+    .family<List<Ball>, String>(
+      (ref, matchId) => ref.watch(matchRepositoryProvider).balls(matchId),
+    );

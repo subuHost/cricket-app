@@ -1,4 +1,5 @@
 import 'ball.dart';
+import 'commentary.dart';
 
 /// Pure scoring logic. It replays the list of balls and works out the score,
 /// every batter's and bowler's figures, who is on strike, and the result.
@@ -212,6 +213,9 @@ class MatchState {
   int lastSeq = 0;
   MatchResult? result;
 
+  /// Automatic commentary, one line per ball or retirement, oldest first.
+  final List<CommentaryLine> commentary = [];
+
   InningsState? get current => innings.isEmpty ? null : innings.last;
 
   /// Runs the side batting in innings [index] must reach to win, or null
@@ -297,6 +301,7 @@ class ScoringEngine {
     final sorted = [...balls]..sort((a, b) => a.seq.compareTo(b.seq));
 
     _startInnings(state);
+    final writer = CommentaryWriter(state);
 
     for (final ball in sorted) {
       while (ball.innings >= state.innings.length) {
@@ -304,7 +309,9 @@ class ScoringEngine {
         _startInnings(state);
       }
       final inn = state.innings[ball.innings];
+      final wasComplete = inn.isComplete;
       _apply(state, inn, ball);
+      writer.write(inn, ball, wasComplete: wasComplete);
       state.lastSeq = ball.seq;
     }
 

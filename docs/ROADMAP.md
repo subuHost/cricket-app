@@ -38,7 +38,7 @@ merges, its PR updates the status here.
 | 20 | Tournament leaderboards and certificates with a check link | Later | `feat/step-20-certificates` | 6, 9 |
 | 21 | Public player resume page and performance cards | Later | `feat/step-21-resume` | 6, 10 |
 | 22 | Locality rankings from verified matches | Later | `feat/step-22-local-rankings` | 6, 14, 18 |
-| 23 | Auto commentary (English and Hindi) and key moments | To do | `feat/step-23-commentary` | |
+| 23 | Auto commentary (English and Hindi) and key moments | In review | `feat/step-23-commentary` | |
 | 24 | Video highlights: each ball linked to its time in the YouTube stream | To do | `feat/step-24-video-links` | 23 |
 | 25 | AI match summaries in English and Hindi | Later | `feat/step-25-ai-summary` | Step 2, Blaze, AI API key |
 | 26 | Trials and academy opportunities | Later | `feat/step-26-trials` | 18, 21 |
@@ -122,6 +122,16 @@ Build order:
 - Commentary is generated from each ball by the engine in English and Hindi;
   keep only the last 6 lines in `matches/{id}.live.recent` so the match
   document stays small.
+- Built in Step 23: `CommentaryWriter` (engine) runs inside
+  `ScoringEngine.replay` and fills `MatchState.commentary`, one
+  `CommentaryLine` per ball with `{playerId}` / `{team:id}` placeholders,
+  resolved by `Commentary.resolve`. `live.recent` holds the 6 newest lines
+  as `{seq, over, en, hi, key}`, newest first. The app's Commentary screen
+  replays all balls (one read of the balls collection when opened). Each line
+  carries `moments` (four, six, wicket, fifty, hundred, hat-trick, five
+  wickets, end of innings) and its ball `seq`, ready for Step 24's video links.
+- Follow-ups: shot direction and fielding position need new scorer inputs;
+  more phrase variety and Marathi later.
 - Video: save `streamStartAt` on the match; a ball's video position is its
   `at` minus the stream start, opened as a YouTube link at that second. Fix the
   open follow-up where `editBalls` drops `at` first.

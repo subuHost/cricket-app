@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:cricket_app/core/l10n/strings.dart';
 import 'package:cricket_app/core/models.dart';
+import 'package:cricket_app/features/matches/presentation/commentary_page.dart';
 
 /// Live score and full scorecard, built from the snapshot maps on the match
 /// document (the same data the web scorecard page shows).
@@ -16,6 +17,7 @@ class ScorecardView extends StatelessWidget {
     final card = match.scorecard;
     final innings = (card['innings'] as List?) ?? const [];
     final text = Theme.of(context).textTheme;
+    final recent = (live['recent'] as List?) ?? const [];
 
     if (live.isEmpty && innings.isEmpty) {
       return Padding(
@@ -76,6 +78,20 @@ class ScorecardView extends StatelessWidget {
                     Text(
                       '${tr('This over')}: ${((live['thisOver'] as List?) ?? []).join('  ')}',
                     ),
+                  ],
+                  if (recent.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    const Divider(),
+                    for (final raw in recent.take(3))
+                      () {
+                        final line = Map<String, dynamic>.from(raw as Map);
+                        return CommentaryTile(
+                          over: '${line['over'] ?? ''}',
+                          text:
+                              '${line[appLanguage.value] ?? line['en'] ?? ''}',
+                          isKey: line['key'] == true,
+                        );
+                      }(),
                   ],
                 ],
               ),
