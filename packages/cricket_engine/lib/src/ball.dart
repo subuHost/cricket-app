@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// One delivery (or one extra) recorded by the scorer.
 ///
 /// Balls are stored in Firestore under matches/{matchId}/balls/{seq}, where
@@ -47,6 +49,54 @@ extension WicketKindInfo on WicketKind {
   };
 }
 
+/// Number of wagon wheel zones a shot can go to.
+const shotZoneCount = 8;
+
+/// The eight wagon wheel zones, numbered clockwise from straight down the
+/// ground, as seen from behind the wicketkeeper (bowler at the top).
+///
+/// The zone is where the ball went on the field, so it is the same for left
+/// and right handers. The names are the fielding positions for a
+/// right-handed batter; for a left hander, off and leg side swap.
+abstract final class ShotZones {
+  /// English names, index 0 is zone 1.
+  static const names = [
+    'Long off',
+    'Cover',
+    'Point',
+    'Third man',
+    'Fine leg',
+    'Square leg',
+    'Mid wicket',
+    'Long on',
+  ];
+
+  /// Name of [zone] (1 to 8), or '' if it is not a valid zone.
+  static String name(int? zone) => isValid(zone) ? names[zone! - 1] : '';
+
+  static bool isValid(int? zone) =>
+      zone != null && zone >= 1 && zone <= shotZoneCount;
+
+  /// Reads a stored zone, ignoring anything out of range.
+  static int? parse(Object? value) {
+    final zone = value is num ? value.toInt() : null;
+    return isValid(zone) ? zone : null;
+  }
+
+  /// Zone for a tap at [dx], [dy] from the batter's crease, with y pointing
+  /// down the screen (towards the keeper). Straight down the ground (up on
+  /// screen) is the border of zones 8 and 1.
+  static int fromOffset(double dx, double dy) {
+    // Angle clockwise from "up" in degrees, 0 to 360.
+    var degrees = _atan2Degrees(dx, -dy);
+    if (degrees < 0) degrees += 360;
+    final zone = (degrees ~/ (360 / shotZoneCount)) + 1;
+    return zone > shotZoneCount ? shotZoneCount : zone;
+  }
+}
+
+double _atan2Degrees(double x, double y) => math.atan2(x, y) * 180 / math.pi;
+
 class Wicket {
   const Wicket({required this.kind, required this.playerOutId, this.fielderId});
 
@@ -82,6 +132,7 @@ class Ball {
     this.penalty,
     this.countsAsBall = false,
     this.isEvent = false,
+    this.shotZone,
   });
 
   /// Running number across the whole match, starting at 1.
@@ -112,6 +163,10 @@ class Ball {
 
   /// Not a delivery: a batter retiring between balls. Carries [wicket].
   final bool isEvent;
+
+  /// Where the shot went, for the wagon wheel: 1 to [shotZoneCount], or null
+  /// when the scorer skipped it. See [ShotZones] for the zone names.
+  final int? shotZone;
 
   bool get _isWideOrNoBall =>
       extra == ExtraType.wide || extra == ExtraType.noBall;
@@ -176,6 +231,7 @@ class Ball {
     if (penalty != null) 'penalty': penalty,
     if (countsAsBall) 'countsAsBall': true,
     if (isEvent) 'event': 'retire',
+    if (shotZone != null) 'shotZone': shotZone,
   };
 
   static Ball fromMap(Map<String, dynamic> map) => Ball(
@@ -194,6 +250,7 @@ class Ball {
     penalty: (map['penalty'] as num?)?.toInt(),
     countsAsBall: map['countsAsBall'] as bool? ?? false,
     isEvent: map['event'] != null,
+    shotZone: ShotZones.parse(map['shotZone']),
   );
 
   /// A copy with some fields changed (used when the scorer edits a ball).
@@ -209,6 +266,8 @@ class Ball {
     String? scorerUid,
     int? penalty,
     bool? countsAsBall,
+    int? shotZone,
+    bool clearShotZone = false,
   }) => Ball(
     seq: seq,
     innings: innings,
@@ -223,5 +282,6 @@ class Ball {
     penalty: penalty ?? this.penalty,
     countsAsBall: countsAsBall ?? this.countsAsBall,
     isEvent: isEvent,
+    shotZone: clearShotZone ? null : (shotZone ?? this.shotZone),
   );
 }
