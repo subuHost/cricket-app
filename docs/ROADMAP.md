@@ -24,7 +24,7 @@ merges, its PR updates the status here.
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
 | 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
-| 9 | Export scorecard and tournament PDF | To do | `feat/step-9-pdf` | |
+| 9 | Export scorecard and tournament PDF | In review | `feat/step-9-pdf` | |
 | 10 | Player and team photos, team logos | To do | `feat/step-10-photos` | Blaze (Storage) |
 | 11 | UI/UX theme and polish | To do | `feat/ui-theme` | Steps 3 to 10 |
 | 12 | Built-in live streaming (Mux) alongside YouTube | Later | `feat/live-streaming` | Blaze, Mux account |

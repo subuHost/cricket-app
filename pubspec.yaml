@@ -54,6 +54,7 @@ dependencies:
   geolocator: ^14.2.0
   cricket_engine:
     path: packages/cricket_engine
+  pdf: ^3.14.0
 
 dev_dependencies:
   flutter_test:

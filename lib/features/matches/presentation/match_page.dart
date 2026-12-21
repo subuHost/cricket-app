@@ -146,17 +146,24 @@ class _MatchPageState extends State<MatchPage> {
           PopupMenuButton<String>(
             tooltip: tr('Share on WhatsApp'),
             icon: const Icon(Icons.share),
-            onSelected: (v) => v == 'image'
-                ? Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => ShareCardPage(match: m)),
-                  )
-                : _share(m),
+            onSelected: (v) => switch (v) {
+              'image' => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => ShareCardPage(match: m)),
+              ),
+              'pdf' => shareScorecardPdf(context, m),
+              _ => _share(m),
+            },
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'image',
                 child: Text(tr('Share scorecard picture')),
               ),
+              if (((m.scorecard['innings'] as List?) ?? const []).isNotEmpty)
+                PopupMenuItem(
+                  value: 'pdf',
+                  child: Text(tr('Share scorecard PDF')),
+                ),
               PopupMenuItem(value: 'link', child: Text(tr('Share live link'))),
             ],
           ),
