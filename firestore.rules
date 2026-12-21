@@ -133,10 +133,25 @@ service cloud.firestore {
           || get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.ownerId == me();
       }
       // What the scoring phone writes while scoring and when finishing.
+      // inningsStarted (super overs) and revisedOvers/revisedTarget (rain
+      // cuts) were added in 1.3.
       function scorerFields() {
         return ['live', 'scorecard', 'secondInningsStarted', 'status', 'resultText',
           'winnerTeamId', 'isTie', 'inningsSummaries', 'playerMatchStats', 'awards',
-          'statsApplied', 'completedAt', 'youtubeUrl'];
+          'statsApplied', 'completedAt', 'youtubeUrl',
+          'inningsStarted', 'revisedOvers', 'revisedTarget'];
+      }
+      // Innings count is small; a revised chase is shorter than the match and
+      // its target positive.
+      function validInningsAndRevision() {
+        return (!changed().hasAny(['inningsStarted'])
+            || (incoming().inningsStarted is int
+              && incoming().inningsStarted >= 1 && incoming().inningsStarted <= 20))
+          && (!changed().hasAny(['revisedOvers']) || incoming().revisedOvers == null
+            || (incoming().revisedOvers is int && incoming().revisedOvers >= 1
+              && incoming().revisedOvers <= incoming().get('overs', 0)))
+          && (!changed().hasAny(['revisedTarget']) || incoming().revisedTarget == null
+            || (incoming().revisedTarget is int && incoming().revisedTarget >= 1));
       }
 
       // The live scorecard is public, so the web page works without sign-in.
@@ -146,7 +161,8 @@ service cloud.firestore {
         && incoming().status == 'scheduled'
         && incoming().get('statsApplied', false) == false
         && canUseTournament();
-      allow update: if signedIn() && keepsIdentity() && keepsStatsApplied() && validYouTube() && (
+      allow update: if signedIn() && keepsIdentity() && keepsStatsApplied() && validYouTube()
+        && validInningsAndRevision() && (
         resource.data.ownerId == me() ||
         // The scorer phone updates the live score.
         (resource.data.activeScorerUid == me() && onlyChanges(scorerFields())) ||

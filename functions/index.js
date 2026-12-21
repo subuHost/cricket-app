@@ -39,6 +39,10 @@ function alertFor(before, after) {
   }
   if (after.status !== "live") return null;
 
+  if ((after.inningsStarted ?? 0) >= 3 && (after.inningsStarted ?? 0) > (before.inningsStarted ?? 0)
+      && (after.inningsStarted % 2) === 1) {
+    return { title: `⚡ Super over: ${title}`, body: "The match is tied. Tap to follow the super over." };
+  }
   if (!before.secondInningsStarted && after.secondInningsStarted) {
     return { title: `Innings break: ${title}`, body: live.status || "Second innings starting." };
   }

@@ -123,6 +123,8 @@ class MatchConfig {
     this.ballsPerOver = 6,
     this.playersPerSide = 11,
     this.lastManStanding = false,
+    this.revisedOvers,
+    this.revisedTarget,
   });
 
   final String teamAId;
@@ -135,6 +137,18 @@ class MatchConfig {
   /// Local rule: the last batter can bat alone, so all players must be out.
   final bool lastManStanding;
 
+  /// Overs the chasing side gets after a rain or time cut (null = [overs]).
+  final int? revisedOvers;
+
+  /// Target the chasing side must reach after a cut (null = 1st innings + 1).
+  final int? revisedTarget;
+
+  /// Whether the chase was cut short or given a different target.
+  bool get isRevised => revisedOvers != null || revisedTarget != null;
+
+  /// Super overs are one over each with two wickets (three batters).
+  static const superOverWickets = 2;
+
   String get battingSecondTeamId =>
       battingFirstTeamId == teamAId ? teamBId : teamAId;
 
@@ -143,6 +157,28 @@ class MatchConfig {
   /// An innings ends when this many wickets fall (last batter has no
   /// partner, unless last man standing is on).
   int get maxWickets => lastManStanding ? playersPerSide : playersPerSide - 1;
+
+  /// Whether innings [index] is a super over (innings 2 and up).
+  static bool isSuperOver(int index) => index >= 2;
+
+  /// Super over number for innings [index] (1 for innings 2 and 3), or 0.
+  static int superOverNumber(int index) =>
+      isSuperOver(index) ? (index - 2) ~/ 2 + 1 : 0;
+
+  /// Overs allowed in innings [index].
+  int oversFor(int index) => switch (index) {
+    0 => overs,
+    1 => revisedOvers ?? overs,
+    _ => 1,
+  };
+
+  /// Legal balls allowed in innings [index].
+  int quotaBalls(int index) => oversFor(index) * ballsPerOver;
+
+  /// Wickets that end innings [index].
+  int maxWicketsFor(int index) => isSuperOver(index)
+      ? (maxWickets < superOverWickets ? maxWickets : superOverWickets)
+      : maxWickets;
 }
 
 class MatchResult {
@@ -150,13 +186,22 @@ class MatchResult {
     this.winnerTeamId,
     required this.isTie,
     required this.margin,
+    this.superOvers = 0,
+    this.revised = false,
   });
 
   final String? winnerTeamId;
   final bool isTie;
 
-  /// e.g. "12 runs" or "4 wickets". Empty for a tie.
+  /// e.g. "12 runs" or "4 wickets". Empty for a tie or a super over win.
   final String margin;
+
+  /// Super overs played. When above 0, the main match was a tie and the
+  /// result comes from the last super over ([isTie] if that was tied too).
+  final int superOvers;
+
+  /// The main result used a revised target (shortened chase).
+  final bool revised;
 }
 
 class MatchState {
@@ -169,25 +214,55 @@ class MatchState {
 
   InningsState? get current => innings.isEmpty ? null : innings.last;
 
-  /// Runs needed to win in the second innings, or null in the first.
-  int? get target => innings.length > 1 ? innings[0].runs + 1 : null;
+  /// Runs the side batting in innings [index] must reach to win, or null
+  /// for an innings that sets a target (0, 2, 4 ...).
+  int? targetFor(int index) {
+    if (index.isEven || index >= innings.length + 1) return null;
+    if (index == 1) return config.revisedTarget ?? innings[0].runs + 1;
+    return innings[index - 1].runs + 1;
+  }
+
+  /// Runs needed to win in the current chase, or null when setting a target.
+  int? get target => current == null ? null : targetFor(current!.index);
+
+  /// Target to show while waiting to start the next innings.
+  int? get nextTarget {
+    final c = current;
+    if (c == null || c.index.isOdd) return null;
+    return c.index == 0 ? (config.revisedTarget ?? c.runs + 1) : c.runs + 1;
+  }
 
   bool get isComplete => result != null;
 
-  /// Whether the scorer should start the next innings.
-  bool get awaitingSecondInnings =>
-      innings.length == 1 && innings[0].isComplete && result == null;
+  /// The current innings is over and the next one (2nd innings or the
+  /// second half of a super over) has not started.
+  bool get awaitingNextInnings {
+    final c = current;
+    return c != null && c.isComplete && innings.length.isOdd && result == null;
+  }
+
+  /// Whether the scorer should start the 2nd innings.
+  bool get awaitingSecondInnings => awaitingNextInnings && innings.length == 1;
+
+  /// The match (or the last super over) is tied, so a super over can follow.
+  bool get canStartSuperOver => result?.isTie == true;
+
+  /// Super overs started so far.
+  int get superOvers => ScoringEngine._superOversIn(innings.length);
+
+  /// Overs allowed in the current innings.
+  int get currentOvers => config.oversFor(current?.index ?? 0);
 
   int? get runsNeeded {
     final t = target;
     if (t == null) return null;
-    return t - innings[1].runs;
+    return t - current!.runs;
   }
 
   int? get ballsRemaining {
     final c = current;
     if (c == null) return null;
-    return config.maxLegalBalls - c.legalBalls;
+    return config.quotaBalls(c.index) - c.legalBalls;
   }
 
   double get currentRunRate {
@@ -207,49 +282,75 @@ class MatchState {
 class ScoringEngine {
   /// Rebuilds the full match state from the balls recorded so far.
   ///
-  /// [secondInningsStarted] lets the second innings exist before its first
-  /// ball, so the scorer can pick openers.
+  /// [inningsStarted] is how many innings the scorer has opened, so the next
+  /// innings exists before its first ball and openers can be picked: 2 after
+  /// "Start 2nd innings", 3 or more once a super over starts.
+  /// [secondInningsStarted] is the older flag for `inningsStarted: 2`.
+  /// A super over is only opened when the match before it is tied.
   static MatchState replay(
     MatchConfig config,
     List<Ball> balls, {
     bool secondInningsStarted = false,
+    int inningsStarted = 1,
   }) {
     final state = MatchState(config);
     final sorted = [...balls]..sort((a, b) => a.seq.compareTo(b.seq));
 
-    state.innings.add(
-      InningsState(
-        index: 0,
-        battingTeamId: config.battingFirstTeamId,
-        bowlingTeamId: config.battingSecondTeamId,
-      ),
-    );
+    _startInnings(state);
 
     for (final ball in sorted) {
       while (ball.innings >= state.innings.length) {
         state.innings.last.isComplete = true;
-        _startSecondInnings(state);
+        _startInnings(state);
       }
       final inn = state.innings[ball.innings];
       _apply(state, inn, ball);
       state.lastSeq = ball.seq;
     }
 
-    if (secondInningsStarted && state.innings.length == 1) {
-      state.innings[0].isComplete = true;
-      _startSecondInnings(state);
+    var started = inningsStarted;
+    if (secondInningsStarted && started < 2) started = 2;
+    while (state.innings.length < started) {
+      final next = state.innings.length;
+      if (next >= 2 && next.isEven) {
+        _checkCompletion(state);
+        if (!state.canStartSuperOver) break;
+        state.result = null;
+      }
+      state.innings.last.isComplete = true;
+      _startInnings(state);
     }
 
     _checkCompletion(state);
     return state;
   }
 
-  static void _startSecondInnings(MatchState state) {
+  static int _superOversIn(int inningsCount) =>
+      inningsCount <= 2 ? 0 : (inningsCount - 1) ~/ 2;
+
+  /// Adds the next innings. Innings 1 is the chase; from innings 2 on,
+  /// super overs come in pairs and the side that batted second in the pair
+  /// before bats first.
+  static void _startInnings(MatchState state) {
+    final config = state.config;
+    final index = state.innings.length;
+    final String batting;
+    if (index == 0) {
+      batting = config.battingFirstTeamId;
+    } else if (index == 1) {
+      batting = config.battingSecondTeamId;
+    } else if (index.isEven) {
+      batting = state.innings[index - 1].battingTeamId;
+    } else {
+      batting = state.innings[index - 1].bowlingTeamId;
+    }
     state.innings.add(
       InningsState(
-        index: 1,
-        battingTeamId: state.config.battingSecondTeamId,
-        bowlingTeamId: state.config.battingFirstTeamId,
+        index: index,
+        battingTeamId: batting,
+        bowlingTeamId: batting == config.teamAId
+            ? config.teamBId
+            : config.teamAId,
       ),
     );
   }
@@ -369,15 +470,18 @@ class ScoringEngine {
   /// Innings end and last-man-standing checks after any ball or event.
   static void _afterBall(MatchState state, InningsState inn) {
     final config = state.config;
-    final allOut = inn.wickets >= config.maxWickets;
-    final oversDone = inn.legalBalls >= config.maxLegalBalls;
-    final chased = inn.index == 1 && inn.runs >= state.innings[0].runs + 1;
+    final allOut = inn.wickets >= config.maxWicketsFor(inn.index);
+    final oversDone = inn.legalBalls >= config.quotaBalls(inn.index);
+    final target = state.targetFor(inn.index);
+    final chased = target != null && inn.runs >= target;
     if (allOut || oversDone || chased) {
       inn.isComplete = true;
       return;
     }
     inn.solo =
-        config.lastManStanding && inn.wickets >= config.playersPerSide - 1;
+        config.lastManStanding &&
+        !MatchConfig.isSuperOver(inn.index) &&
+        inn.wickets >= config.playersPerSide - 1;
     if (inn.solo) {
       // The last batter always faces; there is no partner to swap with.
       final alone = inn.striker ?? inn.nonStriker;
@@ -454,26 +558,51 @@ class ScoringEngine {
   }
 
   static void _checkCompletion(MatchState state) {
-    if (state.innings.length < 2) return;
-    final first = state.innings[0];
-    final second = state.innings[1];
+    state.result = null;
+    final count = state.innings.length;
+    if (count < 2 || count.isOdd) return;
+    final first = state.innings[count - 2];
+    final second = state.innings[count - 1];
     if (!second.isComplete) return;
     final config = state.config;
-    if (second.runs > first.runs) {
+    final superOvers = _superOversIn(count);
+    final target = state.targetFor(second.index)!;
+    if (superOvers > 0) {
+      state.result = second.runs >= target
+          ? MatchResult(
+              winnerTeamId: second.battingTeamId,
+              isTie: false,
+              margin: '',
+              superOvers: superOvers,
+            )
+          : second.runs == target - 1
+          ? MatchResult(isTie: true, margin: '', superOvers: superOvers)
+          : MatchResult(
+              winnerTeamId: first.battingTeamId,
+              isTie: false,
+              margin: '',
+              superOvers: superOvers,
+            );
+      return;
+    }
+    final revised = config.isRevised;
+    if (second.runs >= target) {
       final wicketsLeft = config.maxWickets - second.wickets;
       state.result = MatchResult(
         winnerTeamId: second.battingTeamId,
         isTie: false,
         margin: '$wicketsLeft wicket${wicketsLeft == 1 ? '' : 's'}',
+        revised: revised,
       );
-    } else if (second.runs == first.runs) {
-      state.result = const MatchResult(isTie: true, margin: '');
+    } else if (second.runs == target - 1) {
+      state.result = MatchResult(isTie: true, margin: '', revised: revised);
     } else {
-      final diff = first.runs - second.runs;
+      final diff = target - 1 - second.runs;
       state.result = MatchResult(
         winnerTeamId: first.battingTeamId,
         isTie: false,
         margin: '$diff run${diff == 1 ? '' : 's'}',
+        revised: revised,
       );
     }
   }

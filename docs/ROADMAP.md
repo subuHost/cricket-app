@@ -19,8 +19,8 @@ merges, its PR updates the status here.
 | – | Review fixes: private phones, rules hardening, logos, indexes | Done (1.2) | merged | |
 | 2 | Data and security: Cloud Functions own derived data, App Check, dev/prod projects | Waiting | `feat/step-2-server-data` | Blaze plan, dev Firebase project |
 | 3 | Quick match with no saved teams | Done (1.2) | merged | |
-| 4 | Super over and revised target (reduced overs, D/L-style par) | Next | `feat/step-4-super-over` | |
-| 5 | Partnerships, wagon wheel, Manhattan and worm charts | To do | `feat/step-5-charts` | |
+| 4 | Super over and revised target (reduced overs, D/L-style par) | In review (1.3) | `feat/step-4-super-over` | |
+| 5 | Partnerships, wagon wheel, Manhattan and worm charts | Next | `feat/step-5-charts` | |
 | 6 | Player career page and leaderboards | To do | `feat/step-6-career` | Step 2 for server stats |
 | 7 | Tournaments: groups, knockouts, points table and NRR | To do | `feat/step-7-stages` | |
 | 8 | Head-to-head comparison | To do | `feat/step-8-head-to-head` | Step 2 |
@@ -80,18 +80,19 @@ Build order:
 
 ## Step notes
 
-### Step 4: super over and revised target
-- The engine replays balls into innings; today it only knows innings 0 and 1
-  (`packages/cricket_engine/lib/src/engine.dart`, replay creates a second innings
-  only). Super over = innings 2 and 3 with 1 over and 3 players (2 wickets),
-  batting order reversed; a tied super over can repeat.
-- Revised target: add `revisedOvers` and `revisedTarget` to `MatchConfig` and to
-  the match document; the chase uses them for "need X from Y" and the result.
-  Offer a simple par calculation for rain-shortened games; true DLS tables are
-  licensed, so label it "revised target" and let the scorer edit it.
-- `hosting/live.js` duplicates points-table/NRR logic from
-  `packages/cricket_engine/lib/src/points_table.dart`; NRR must use revised
-  overs in both.
+### Step 4: super over and revised target (built)
+- Engine: innings 2 and 3 are the first super over, 4 and 5 the next, and so
+  on. `MatchConfig.oversFor(i)`, `quotaBalls(i)` and `maxWicketsFor(i)` give
+  each innings its limits; `MatchState.targetFor(i)` its target. A super over
+  is only opened when the match before it is tied.
+- Match document: `inningsStarted` (replaces `secondInningsStarted`, which is
+  still written for older app versions), `revisedOvers`, `revisedTarget`.
+  `inningsSummaries[].quotaBalls` holds each side's allowed balls for NRR.
+- Super overs are left out of player stats, awards and NRR.
+- Par target: `RevisedTarget` in the engine, our own resource model, labelled
+  "revised target". Follow-ups: reducing overs during the **first** innings
+  (today only the chase can be cut, the owner can still edit `overs` before
+  the match), and a "no result" when too few overs are possible.
 
 ### Steps 14 to 17: Local Cricket Finder (Module 1)
 - Firestore has no distance query. Store a geohash and query a few ranges, then

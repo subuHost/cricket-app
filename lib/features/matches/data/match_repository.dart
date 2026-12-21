@@ -298,7 +298,25 @@ class MatchRepository {
     'live': s.buildLive(),
     'scorecard': s.buildScorecard(),
     'secondInningsStarted': s.state.innings.length > 1,
+    'inningsStarted': s.state.innings.length,
   };
+
+  /// Opens the next innings (2nd innings or a super over) before its first
+  /// ball, so the scorer can pick openers.
+  Future<void> startNextInnings(CricketMatch m, MatchSnapshot next) =>
+      _matches.doc(m.id).update(_snapshotFields(next));
+
+  /// Saves (or clears, with nulls) a revised target for the chase.
+  Future<void> setRevisedTarget(
+    CricketMatch m, {
+    required int? overs,
+    required int? target,
+    required MatchSnapshot snapshot,
+  }) => _matches.doc(m.id).update({
+    'revisedOvers': overs,
+    'revisedTarget': target,
+    ..._snapshotFields(snapshot),
+  });
 
   /// Finishes the match: saves the result and adds every player's figures to
   /// their career stats. Runs once (guarded by `statsApplied`).

@@ -63,6 +63,9 @@ class CricketMatch {
     Map<String, String>? playerNames,
     this.activeScorerUid,
     this.secondInningsStarted = false,
+    int? inningsStarted,
+    this.revisedOvers,
+    this.revisedTarget,
     Map<String, dynamic>? live,
     Map<String, dynamic>? scorecard,
     this.resultText = '',
@@ -78,7 +81,8 @@ class CricketMatch {
     this.isQuick = false,
     MatchRules? rules,
     Map<String, dynamic>? awards,
-  }) : rules = rules ?? const MatchRules(),
+  }) : inningsStarted = inningsStarted ?? (secondInningsStarted ? 2 : 1),
+       rules = rules ?? const MatchRules(),
        awards = awards ?? {},
        xiA = xiA ?? [],
        xiB = xiB ?? [],
@@ -109,6 +113,17 @@ class CricketMatch {
   Map<String, String> playerNames;
   String? activeScorerUid;
   bool secondInningsStarted;
+
+  /// Innings opened by the scorer: 1, 2 after the innings break, 3 and up
+  /// for super overs. Matches saved before 1.3 only have
+  /// [secondInningsStarted].
+  int inningsStarted;
+
+  /// Overs the chasing side gets after a cut (rain, bad light), or null.
+  int? revisedOvers;
+
+  /// Target the chasing side must reach after a cut, or null.
+  int? revisedTarget;
 
   /// Small live summary (score, batters, bowler, last balls) for score bars.
   Map<String, dynamic> live;
@@ -156,6 +171,8 @@ class CricketMatch {
     ballsPerOver: ballsPerOver,
     playersPerSide: playersPerSide,
     lastManStanding: rules.lastManStanding,
+    revisedOvers: revisedOvers,
+    revisedTarget: revisedTarget,
   );
 
   String get title => '${teamA.name} vs ${teamB.name}';
@@ -184,6 +201,9 @@ class CricketMatch {
     'playerNames': playerNames,
     'activeScorerUid': activeScorerUid,
     'secondInningsStarted': secondInningsStarted,
+    'inningsStarted': inningsStarted,
+    'revisedOvers': revisedOvers,
+    'revisedTarget': revisedTarget,
     'live': live,
     'scorecard': scorecard,
     'resultText': resultText,
@@ -227,6 +247,9 @@ class CricketMatch {
           .map((k, v) => MapEntry(k, v as String)),
       activeScorerUid: m['activeScorerUid'] as String?,
       secondInningsStarted: m['secondInningsStarted'] as bool? ?? false,
+      inningsStarted: (m['inningsStarted'] as num?)?.toInt(),
+      revisedOvers: (m['revisedOvers'] as num?)?.toInt(),
+      revisedTarget: (m['revisedTarget'] as num?)?.toInt(),
       live: readMap(m['live']),
       scorecard: readMap(m['scorecard']),
       resultText: m['resultText'] as String? ?? '',
