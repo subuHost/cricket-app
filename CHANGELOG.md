@@ -6,6 +6,15 @@ versions follow `pubspec.yaml`.
 ## [Unreleased]
 
 ### Added
+- Super over: when a match is tied the scorer can play a super over (one over
+  and two wickets each, the side that batted second bats first), and another
+  one if the super over is tied too. Super overs are shown on the scorecard
+  but don't count towards career stats, awards or net run rate.
+- Revised target: at the innings break or during the chase the scorer can cut
+  the chase's overs (rain, bad light) and set a new target. The app suggests a
+  target from its own estimate of overs and wickets left (not official DLS),
+  and the scorer can change it. Results say "(revised target)", and NRR uses
+  the revised overs for both sides as in the ICC playing conditions.
 - Development workflow (`docs/WORKFLOW.md`), roadmap (`docs/ROADMAP.md`),
   `CLAUDE.md`, pull request template and this changelog.
 
